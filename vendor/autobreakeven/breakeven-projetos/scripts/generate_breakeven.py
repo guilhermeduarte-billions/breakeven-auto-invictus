@@ -47,6 +47,19 @@ from generate_breakeven_helpers import (
     PREM_SCENARIO_ADVANCE_COL,
     PREM_FUNNEL_CONTROL_STAGES,
     PREM_MONTHLY_RATE_ROWS,
+    PREM_EXCEL_FUNNEL_RATES_IS,
+    PREM_EXCEL_FUNNEL_RATES_IS_LQ,
+    prem_rate_formula,
+    prem_revenue_target_formula,
+    prem_monthly_breakeven_revenue_formula,
+    prem_faturamento_alvo_formula,
+    prem_media_curve_excel_row,
+    scenario_revenue_gap_formula,
+    prem_ticket_baseline_cell,
+    prem_ticket_baseline_ref,
+    breakeven_verdict_formula,
+    breakeven_horizon_formula,
+    scenario_breakeven_month_formula,
     INSIDE_SALES_INTEGRATED_SKIP_ROWS,
     INSIDE_SALES_INTEGRATED_SKIP_ROWS_LEAD_QUALI,
     INSIDE_SALES_SCENARIO_SKIP_ROWS,
@@ -97,6 +110,21 @@ from generate_breakeven_helpers import (
     inside_sales_scenario_volume_formulas,
     inside_sales_ltv_revenue_formula,
     inside_sales_forward_volume_formulas,
+    PREM_TICKET_ROW,
+    PREM_GAP_COL,
+    PREM_GAP_WIDTH,
+    PREM_LABEL_COL,
+    PREM_LABEL_COL_WIDTH,
+    PREM_VALUE_COL,
+    PREM_VALUE_COL_WIDTH,
+    prem_future_cell,
+    prem_label_col_name,
+    prem_value_col_name,
+    PREM_TICKET_BASELINE_ROW,
+    TICKET_MONTHLY_GROWTH,
+    build_projection_ticket_series,
+    compound_premissas_ticket_formula,
+    premissas_ticket_cell,
 )
 
 
@@ -405,6 +433,23 @@ def main():
         if base_minimum_media
         else [monthly_media] * projection_months
     )
+    _ticket_ceiling_cfg = config_data.get("ticket_ceiling")
+    ticket_ceiling = (
+        float(_ticket_ceiling_cfg)
+        if _ticket_ceiling_cfg is not None
+        else round(ticket_monthly * 1.10, 2)
+    )
+    ticket_monthly_growth = float(
+        config_data.get("ticket_monthly_growth") or TICKET_MONTHLY_GROWTH
+    )
+    _recurrence_months = int(config_data.get("tm_recurrence_months") or 1)
+    projected_tickets = build_projection_ticket_series(
+        ticket_monthly=ticket_monthly,
+        projection_months=projection_months,
+        recurrence_months=_recurrence_months,
+        monthly_growth=ticket_monthly_growth,
+        ticket_ceiling=ticket_ceiling if _recurrence_months <= 1 else None,
+    )
     current_session_view = current_view_item / current_sessions if current_sessions else 0
     current_view_add_rate = current_add_cart / current_view_item if current_view_item else 0
     view_rates = build_projection_rate_series(
@@ -590,9 +635,10 @@ def main():
     prev_month_shipping = float(prev_funnel.get("add_shipping_info") or prev_funnel.get("shipping") or prev_month_checkout)
     prev_month_payment = float(prev_funnel.get("add_payment_info") or prev_funnel.get("payment") or prev_month_shipping)
     prev_month_orders = float(prev_funnel.get("orders") or prev_month_add_cart)
-    prem_proj_start_col = 5
+    prem_proj_start_col = PREM_VALUE_COL
     prem_proj_last_col = prem_proj_start_col + projection_months - 1
     prem_proj_last_name = xlsxwriter.utility.xl_col_to_name(prem_proj_last_col)
+    prem_first_month_col = xlsxwriter.utility.xl_col_to_name(prem_proj_start_col)
     funnel_proj_start_col = 7
     funnel_proj_last_col = funnel_proj_start_col + projection_months - 1
     funnel_proj_last_name = xlsxwriter.utility.xl_col_to_name(funnel_proj_last_col)
@@ -1050,6 +1096,30 @@ def main():
             "border_color": "#E6B8B7",
         }
     )
+    status_card = workbook.add_format(
+        {
+            "font_name": "Arial",
+            "bold": True,
+            "font_size": 13,
+            "align": "center",
+            "valign": "vcenter",
+            "text_wrap": True,
+            "border": 1,
+            "border_color": "#9CC2E5",
+        }
+    )
+    status_card_small = workbook.add_format(
+        {
+            "font_name": "Arial",
+            "bold": True,
+            "font_size": 11,
+            "align": "center",
+            "valign": "vcenter",
+            "text_wrap": True,
+            "border": 1,
+            "border_color": "#9CC2E5",
+        }
+    )
 
     def write_scenario_sheet(name, config):
         """Cria uma aba de cenário com finanças e funil completo integrados."""
@@ -1132,7 +1202,7 @@ def main():
             prev_financial_formulas = {
                 5: f"={scen_prev_col_name}3+{scen_prev_col_name}4",
                 6: inside_sales_ltv_revenue_formula(scen_prev_col_name, recurrence_months),
-                8: "='Premissas'!F7",
+                8: prem_future_cell(7),
                 9: f"={scen_prev_col_name}6*{scen_prev_col_name}8",
                 10: f"={scen_prev_col_name}9-{scen_prev_col_name}5",
                 11: f"={scen_prev_col_name}10",
@@ -1176,7 +1246,28 @@ def main():
             }
             for row_num, value in mediana_financial.items():
                 fmt = formula_percent if row_num == 8 else formula_number if row_num == 12 else formula_currency
-                ws.write_number(row_num - 1, SCEN_COL_MEDIANA, value, fmt)
+                if row_num == 7:
+                    ws.write_formula(
+                        row_num - 1,
+                        SCEN_COL_MEDIANA,
+                        premissas_ticket_cell(prem_first_month_col),
+                        fmt,
+                        value,
+                    )
+                elif row_num == 6 and is_inside_sales:
+                    _rec = int(config_data.get("tm_recurrence_months") or 1)
+                    _ticket_ref = f"'Premissas'!{prem_first_month_col}{PREM_TICKET_ROW}"
+                    if _rec > 1:
+                        rev_formula = inside_sales_ltv_revenue_formula(
+                            scen_mediana_col_name,
+                            _rec,
+                            ticket_cell=_ticket_ref,
+                        )
+                    else:
+                        rev_formula = f"={scen_mediana_col_name}32*{_ticket_ref}"
+                    ws.write_formula(row_num - 1, SCEN_COL_MEDIANA, rev_formula, fmt, value)
+                else:
+                    ws.write_number(row_num - 1, SCEN_COL_MEDIANA, value, fmt)
             ws.write(12, SCEN_COL_MEDIANA, "PONTO DE PARTIDA", status_ok_small)
             # Taxas de conversão DERIVADAS dos volumes da própria coluna Mediana (=E18/E16, etc.).
             # Razão das medianas (não mediana das razões) faz o funil fechar exato: E16×E17=E18…
@@ -1292,12 +1383,12 @@ def main():
             12: competence_revenue / monthly_media if monthly_media else 0,
         }
         competence_formulas = {
-            3: "='Premissas'!F4",
-            4: "='Premissas'!F5",
+            3: prem_future_cell(4),
+            4: prem_future_cell(5),
             5: f"={scen_comp_col_name}3+{scen_comp_col_name}4",
             6: f"={scen_comp_col_name}5/{scen_comp_col_name}8",
-            7: "=B7",
-            8: "='Premissas'!F7",
+            7: premissas_ticket_cell(prem_first_month_col),
+            8: prem_future_cell(7),
             9: f"={scen_comp_col_name}6*{scen_comp_col_name}8",
             10: f"={scen_comp_col_name}9-{scen_comp_col_name}5",
             11: f"={scen_comp_col_name}10",
@@ -1404,16 +1495,16 @@ def main():
                 12: cached["roas"],
             }
             formulas = {
-                3: "='Premissas'!F4",
+                3: prem_future_cell(4),
                 4: None,
                 5: f"={col_name}3+{col_name}4",
-                6: (
-                    inside_sales_ltv_revenue_formula(col_name, recurrence_months)
-                    if is_inside_sales and recurrence_months > 1
-                    else (f"={col_name}37" if is_inside_sales else None)
+                6: prem_revenue_target_formula(
+                    xlsxwriter.utility.xl_col_to_name(prem_proj_start_col + idx)
                 ),
-                7: "=B7" if is_inside_sales and recurrence_months > 1 else None,
-                8: "='Premissas'!F7",
+                7: premissas_ticket_cell(
+                    xlsxwriter.utility.xl_col_to_name(prem_proj_start_col + idx)
+                ),
+                8: prem_future_cell(7),
                 9: f"={col_name}6*{col_name}8",
                 10: f"={col_name}9-{col_name}5",
                 11: (
@@ -1477,7 +1568,7 @@ def main():
             5: f"=SUM({scen_proj_first_name}5:{scen_proj_last_name}5)",
             6: f"=SUM({scen_proj_first_name}6:{scen_proj_last_name}6)",
             7: "=B7" if is_inside_sales and recurrence_months > 1 else f"={scen_total_col_name}6/{scen_total_col_name}32",
-            8: "='Premissas'!F7",
+            8: prem_future_cell(7),
             9: f"={scen_total_col_name}6*{scen_total_col_name}8",
             10: f"={scen_total_col_name}9-{scen_total_col_name}5",
             11: f"={scen_proj_last_name}11",
@@ -1594,7 +1685,10 @@ def main():
             }
         for row_num, value in {**actual_rates, **actual_volumes}.items():
             fmt = formula_percent if row_num in (*actual_rates.keys(), 33) else formula_currency if row_num in (34, 35, 36, 37, 38) else formula_int
-            ws.write_number(row_num - 1, 1, value, fmt)
+            if row_num == 38:
+                ws.write_formula(row_num - 1, 1, scenario_revenue_gap_formula("B"), fmt, value)
+            else:
+                ws.write_number(row_num - 1, 1, value, fmt)
 
         if is_inside_sales:
             use_prem_funnel_controls = bool(config_data.get("scenario_stage_monthly_advance"))
@@ -1809,7 +1903,7 @@ def main():
                     35: f"={scen_comp_col_name}4/{scen_comp_col_name}24",
                     36: f"={scen_comp_col_name}4/{scen_comp_col_name}32",
                     37: f"={scen_comp_col_name}6",
-                    38: "=0",
+                    38: scenario_revenue_gap_formula(scen_comp_col_name),
                 }
             else:
                 comp_funnel_rates = inside_sales_funnel_rates(config, 0, has_lead_quali)
@@ -1848,7 +1942,7 @@ def main():
                     35: f"={scen_comp_col_name}4/{scen_comp_col_name}24",
                     36: f"={scen_comp_col_name}4/{scen_comp_col_name}32",
                     37: f"={scen_comp_col_name}6",
-                    38: "=0",
+                    38: scenario_revenue_gap_formula(scen_comp_col_name),
                 }
             if has_lead_quali:
                 if baseline_volumes:
@@ -1895,7 +1989,7 @@ def main():
                 35: f"={scen_comp_col_name}4/{scen_comp_col_name}30",
                 36: f"={scen_comp_col_name}4/{scen_comp_col_name}32",
                 37: f"={scen_comp_col_name}32*{scen_comp_col_name}7",
-                38: "=0",
+                38: scenario_revenue_gap_formula(scen_comp_col_name),
             }
             for row_num, formula in competence_volume_formulas.items():
                 fmt = formula_percent if row_num == 33 else formula_currency if row_num in (34, 35, 36, 37, 38) else formula_int
@@ -2007,7 +2101,7 @@ def main():
                     35: f"={col_name}4/{col_name}30",
                     36: f"={col_name}4/{col_name}32",
                     37: f"={col_name}32*{col_name}7",
-                    38: "=0",
+                    38: scenario_revenue_gap_formula(col_name),
                 }
             for row_num, formula in volume_formulas.items():
                 fmt = formula_percent if row_num == 33 else formula_currency if row_num in (34, 35, 36, 37, 38) else formula_int
@@ -2191,22 +2285,17 @@ def main():
             formula_currency,
             total_financial[4] / aggregate_funnel[32],
         )
-        total_funnel_revenue_formula = (
-            inside_sales_ltv_revenue_formula(scen_total_col_name, recurrence_months)
-            if is_inside_sales and recurrence_months > 1
-            else f"={scen_total_col_name}32*{scen_total_col_name}7"
-        )
         ws.write_formula(
             36,
             SCEN_COL_TOTAL,
-            total_funnel_revenue_formula,
+            f"=SUM({scen_proj_first_name}37:{scen_proj_last_name}37)",
             formula_currency,
             total_financial[6],
         )
         ws.write_formula(
             37,
             SCEN_COL_TOTAL,
-            "=0",
+            scenario_revenue_gap_formula(scen_total_col_name),
             formula_currency,
             0,
         )
@@ -2515,20 +2604,31 @@ def main():
         ]
     for col, text in enumerate(rate_headers):
         data.write(rate_header_idx, col, text, header)
+    def bench_rate_formula(
+        numerator_col: str, denominator_col: str, excel_row: int, *, cap: float | None = None
+    ) -> str:
+        """Taxa mensal do bench: referencia a linha real da tabela de volumes (não fixa em 36)."""
+        cap_val = max_conversion_rate if cap is None else cap
+        return (
+            f'=IF({denominator_col}{excel_row}=0,"",'
+            f'IFERROR(MIN({cap_val},{numerator_col}{excel_row}/{denominator_col}{excel_row}),""))'
+        )
+
+    bench_volume_first_excel_row = bench_data_start_row + 1
     for offset, row in enumerate(benchmark_rates):
         row_idx = rate_data_start_idx + offset
         data.write(row_idx, 0, row[0], normal)
-        source_row = 36 + offset
+        source_row = bench_volume_first_excel_row + offset
         if is_inside_sales:
             if has_lead_quali:
                 rate_formulas = [
-                    f"=MIN({max_conversion_rate},C{source_row}/B{source_row})",
-                    f"=MIN({max_conversion_rate},D{source_row}/C{source_row})",
-                    f"=MIN({max_conversion_rate},E{source_row}/D{source_row})",
-                    f"=MIN({max_conversion_rate},F{source_row}/E{source_row})",
-                    f"=MIN({max_conversion_rate},G{source_row}/F{source_row})",
-                    f"=MIN({max_conversion_rate},H{source_row}/G{source_row})",
-                    f"=MIN({max_conversion_rate},H{source_row}/D{source_row})",
+                    bench_rate_formula("C", "B", source_row),
+                    bench_rate_formula("D", "C", source_row),
+                    bench_rate_formula("E", "D", source_row),
+                    bench_rate_formula("F", "E", source_row),
+                    bench_rate_formula("G", "F", source_row),
+                    bench_rate_formula("H", "G", source_row),
+                    bench_rate_formula("H", "D", source_row),
                 ]
                 month_data = benchmark_months[offset]
                 _, _, _, add_cart, _, _, _, _, purchase = month_data
@@ -2536,12 +2636,12 @@ def main():
                 rate_values = (row[1], row[2], row[3], row[4], row[5], row[6], lead_to_sale)
             else:
                 rate_formulas = [
-                    f"=MIN({max_conversion_rate},C{source_row}/B{source_row})",
-                    f"=MIN({max_conversion_rate},D{source_row}/C{source_row})",
-                    f"=MIN({max_conversion_rate},E{source_row}/D{source_row})",
-                    f"=MIN({max_conversion_rate},F{source_row}/E{source_row})",
-                    f"=MIN({max_conversion_rate},G{source_row}/F{source_row})",
-                    f"=MIN({max_conversion_rate},G{source_row}/D{source_row})",
+                    bench_rate_formula("C", "B", source_row),
+                    bench_rate_formula("D", "C", source_row),
+                    bench_rate_formula("E", "D", source_row),
+                    bench_rate_formula("F", "E", source_row),
+                    bench_rate_formula("G", "F", source_row),
+                    bench_rate_formula("G", "D", source_row),
                 ]
                 month_data = benchmark_months[offset]
                 _, _, _, add_cart, _, _, _, _, purchase = month_data
@@ -2549,14 +2649,14 @@ def main():
                 rate_values = (row[1], row[2], row[3], row[4], row[6], lead_to_sale)
         else:
             rate_formulas = [
-                f"=MIN(1,C{source_row}/B{source_row})",
-                f"=MIN(1,D{source_row}/C{source_row})",
-                f"=MIN(1,E{source_row}/D{source_row})",
-                f"=MIN(1,F{source_row}/E{source_row})",
-                f"=MIN(1,G{source_row}/F{source_row})",
-                f"=MIN(1,H{source_row}/G{source_row})",
-                f"=MIN(1,I{source_row}/H{source_row})",
-                f"=MIN(1,I{source_row}/B{source_row})",
+                bench_rate_formula("C", "B", source_row, cap=1),
+                bench_rate_formula("D", "C", source_row, cap=1),
+                bench_rate_formula("E", "D", source_row, cap=1),
+                bench_rate_formula("F", "E", source_row, cap=1),
+                bench_rate_formula("G", "F", source_row, cap=1),
+                bench_rate_formula("H", "G", source_row, cap=1),
+                bench_rate_formula("I", "H", source_row, cap=1),
+                bench_rate_formula("I", "B", source_row, cap=1),
             ]
             rate_values = row[1:]
         for col, (formula, value) in enumerate(zip(rate_formulas, rate_values), 1):
@@ -2613,7 +2713,9 @@ def main():
     prem.set_column("A:A", 34)
     prem.set_column("B:B", 20)
     prem.set_column("C:C", 54)
-    prem.set_column(f"E:{prem_proj_last_name}", 15)
+    prem.set_column(PREM_GAP_COL, PREM_GAP_COL, PREM_GAP_WIDTH)
+    prem.set_column(PREM_LABEL_COL, PREM_LABEL_COL, PREM_LABEL_COL_WIDTH)
+    prem.set_column(PREM_VALUE_COL, prem_proj_last_col, PREM_VALUE_COL_WIDTH)
     prem.merge_range(
         f"A1:{prem_proj_last_name}1",
         f"Premissas — Breakeven {'Marketplace' if is_marketplace else 'Inside Sales' if is_inside_sales else 'E-commerce'} {client}",
@@ -2752,7 +2854,7 @@ def main():
         has_stage_ceilings = bool(stage_rate_ceilings)
         prem.merge_range(
             "A26:C26" if has_stage_ceilings else "A26:B26",
-            "Taxas baseline — M1 da projeção (editável → ponto de partida do funil)",
+            "Baseline M1 — taxas do funil + ticket (editável → ponto de partida)",
             section,
         )
         prem.write("A27", "Etapa do funil", header)
@@ -2771,6 +2873,10 @@ def main():
                 prem.write_number(
                     row_idx, 2, stage_rate_ceilings.get(key, max_conversion_rate), input_percent
                 )
+        prem.write(PREM_TICKET_BASELINE_ROW - 1, 0, "Ticket médio", label)
+        prem.write_number(PREM_TICKET_BASELINE_ROW - 1, 1, ticket_monthly, input_currency)
+        if has_stage_ceilings:
+            prem.write_number(PREM_TICKET_BASELINE_ROW - 1, 2, ticket_ceiling, input_currency)
         prem.data_validation(
             "B20:D24",
             {"validate": "decimal", "criteria": "between", "minimum": 0, "maximum": 1},
@@ -2779,13 +2885,30 @@ def main():
             "B28:B32",
             {"validate": "decimal", "criteria": "between", "minimum": 0, "maximum": max_conversion_rate},
         )
+        prem.data_validation(
+            f"B{PREM_TICKET_BASELINE_ROW}",
+            {"validate": "decimal", "criteria": ">", "value": 0},
+        )
         if has_stage_ceilings:
             prem.data_validation(
                 "C28:C32",
                 {"validate": "decimal", "criteria": "between", "minimum": 0, "maximum": max_conversion_rate},
             )
+            prem.data_validation(
+                f"C{PREM_TICKET_BASELINE_ROW}",
+                {"validate": "decimal", "criteria": ">", "value": 0},
+            )
+    else:
+        prem.write(PREM_TICKET_BASELINE_ROW - 1, 0, "Ticket médio", label)
+        prem.write_number(PREM_TICKET_BASELINE_ROW - 1, 1, ticket_monthly, input_currency)
+        prem.data_validation(
+            f"B{PREM_TICKET_BASELINE_ROW}",
+            {"validate": "decimal", "criteria": ">", "value": 0},
+        )
 
-    prem.merge_range(f"E3:{prem_proj_last_name}3", "Premissas futuras — células amarelas são editáveis", section)
+    _prem_lab = prem_label_col_name()
+    _prem_val = prem_value_col_name()
+    prem.merge_range(f"{_prem_lab}3:{prem_proj_last_name}3", "Premissas futuras — células amarelas são editáveis", section)
     future_inputs = [
         ("Fee mensal", monthly_fee, input_currency),
         ("Mídia mensal (Flow competência)", monthly_media, input_currency),
@@ -2796,74 +2919,97 @@ def main():
         ("Receita futura necessária", future_revenue_required, formula_currency),
     ]
     for idx, (name, value, fmt) in enumerate(future_inputs, 3):
-        prem.write(idx, 4, name, label)
+        prem.write(idx, PREM_LABEL_COL, name, label)
         if idx <= 6:
-            prem.write_number(idx, 5, value, fmt)
+            prem.write_number(idx, PREM_VALUE_COL, value, fmt)
         elif name == "Breakeven mensal":
-            prem.write_formula(idx, 5, "=(F4+F5)/F7", fmt, value)
+            prem.write_formula(idx, PREM_VALUE_COL, f"=({_prem_val}4+{_prem_val}5)/{_prem_val}7", fmt, value)
         elif name == "Custo futuro":
-            prem.write_formula(idx, 5, "=(F4+F5)*F6", fmt, value)
+            prem.write_formula(idx, PREM_VALUE_COL, f"=({_prem_val}4+{_prem_val}5)*{_prem_val}6", fmt, value)
         else:
-            prem.write_formula(idx, 5, "=(ABS(B16)+F9)/F7", fmt, value)
-        prem.merge_range(idx, 6, idx, 10, "", normal)
+            prem.write_formula(idx, PREM_VALUE_COL, f"=(ABS(B16)+{_prem_val}9)/{_prem_val}7", fmt, value)
+        prem.merge_range(idx, PREM_VALUE_COL + 1, idx, PREM_VALUE_COL + 5, "", normal)
 
-    prem.merge_range(f"E12:{prem_proj_last_name}12", "Curva mensal editável", section)
-    prem.write("E13", "Premissa", header)
+    prem.merge_range(f"{_prem_lab}12:{prem_proj_last_name}12", "Curva mensal editável", section)
+    prem.write(12, PREM_LABEL_COL, "Premissa", header)
     for idx in range(projection_months):
         prem.write(12, prem_proj_start_col + idx, month_headers[idx], header)
-    prem.write("E14", "Faturamento alvo", label)
+    prem.write(13, PREM_LABEL_COL, "Faturamento alvo", label)
+    prem.write(14, PREM_LABEL_COL, "Ticket médio", label)
+    use_ticket_ceiling = bool(
+        config_data.get("stage_rate_ceilings") or config_data.get("ticket_ceiling")
+    )
+    for idx in range(projection_months):
+        col = prem_proj_start_col + idx
+        previous_prem_col = (
+            xlsxwriter.utility.xl_col_to_name(col - 1) if idx > 0 else None
+        )
+        ticket_formula = compound_premissas_ticket_formula(
+            prev_col_name=previous_prem_col,
+            month_idx=idx,
+            recurrence_months=_recurrence_months,
+            monthly_growth=ticket_monthly_growth,
+            use_ticket_ceiling=use_ticket_ceiling and _recurrence_months <= 1,
+        )
+        prem.write_formula(
+            PREM_TICKET_ROW - 1,
+            col,
+            ticket_formula,
+            formula_currency,
+            projected_tickets[idx],
+        )
     use_unified_breakeven = (is_inside_sales and has_lead_quali) or (not is_inside_sales)
     if is_inside_sales and has_lead_quali:
         prem_rate_rows = [
-            (14, "Impressões → Cliques"),
-            (15, "Cliques → Leads"),
-            (16, f"Leads → {extra_stage_label}"),
-            (17, f"{extra_stage_label} → MQLs"),
+            (15, "Impressões → Cliques"),
+            (16, "Cliques → Leads"),
+            (17, f"Leads → {extra_stage_label}"),
+            (18, f"{extra_stage_label} → MQLs"),
+            (19, "MQLs → SQLs"),
+            (20, "SQLs → Vendas"),
+        ]
+        for row_idx, label_text in prem_rate_rows:
+            prem.write(row_idx, PREM_LABEL_COL, label_text, label)
+        prem.write(21, PREM_LABEL_COL, "Leads → Vendas", label)
+    elif not is_inside_sales and use_unified_breakeven:
+        prem_rate_rows = [
+            (15, "Sessão → View item"),
+            (16, "View item → Add cart"),
+            (17, "Add cart → View cart"),
+            (18, "View cart → Checkout"),
+            (19, "Checkout → Pedido"),
+            (20, "Pedido → Venda"),
+        ]
+        for row_idx, label_text in prem_rate_rows:
+            prem.write(row_idx, PREM_LABEL_COL, label_text, label)
+        prem.write(21, PREM_LABEL_COL, "Sessão → Venda", label)
+    elif is_marketplace:
+        prem_rate_rows = [
+            (15, "Impressões → Cliques"),
+            (16, "Cliques → Visitas"),
+            (17, "Visitas → Compras"),
+            (18, "Pass-through (100%)"),
+            (19, "Pass-through (100%)"),
+        ]
+        for row_idx, label_text in prem_rate_rows:
+            prem.write(row_idx, PREM_LABEL_COL, label_text, label)
+        prem.write(20, PREM_LABEL_COL, "Visitas → Compras", label)
+    elif is_inside_sales:
+        prem_rate_rows = [
+            (15, "Impressões → Cliques"),
+            (16, "Cliques → Leads"),
+            (17, "Leads → MQLs"),
             (18, "MQLs → SQLs"),
             (19, "SQLs → Vendas"),
         ]
         for row_idx, label_text in prem_rate_rows:
-            prem.write(row_idx, 4, label_text, label)
-        prem.write(20, 4, "Leads → Vendas", label)
-    elif not is_inside_sales and use_unified_breakeven:
-        prem_rate_rows = [
-            (14, "Sessão → View item"),
-            (15, "View item → Add cart"),
-            (16, "Add cart → View cart"),
-            (17, "View cart → Checkout"),
-            (18, "Checkout → Pedido"),
-            (19, "Pedido → Venda"),
-        ]
-        for row_idx, label_text in prem_rate_rows:
-            prem.write(row_idx, 4, label_text, label)
-        prem.write(20, 4, "Sessão → Venda", label)
-    elif is_marketplace:
-        prem_rate_rows = [
-            (14, "Impressões → Cliques"),
-            (15, "Cliques → Visitas"),
-            (16, "Visitas → Compras"),
-            (17, "Pass-through (100%)"),
-            (18, "Pass-through (100%)"),
-        ]
-        for row_idx, label_text in prem_rate_rows:
-            prem.write(row_idx, 4, label_text, label)
-        prem.write(19, 4, "Visitas → Compras", label)
-    elif is_inside_sales:
-        prem_rate_rows = [
-            (14, "Impressões → Cliques"),
-            (15, "Cliques → Leads"),
-            (16, "Leads → MQLs"),
-            (17, "MQLs → SQLs"),
-            (18, "SQLs → Vendas"),
-        ]
-        for row_idx, label_text in prem_rate_rows:
-            prem.write(row_idx, 4, label_text, label)
-        prem.write(19, 4, "Leads → Vendas", label)
+            prem.write(row_idx, PREM_LABEL_COL, label_text, label)
+        prem.write(20, PREM_LABEL_COL, "Leads → Vendas", label)
     else:
-        prem.write("E15", "View item / sessão", label)
-        prem.write("E16", "Add to cart / view item", label)
-        prem.write("E17", "Purchase / add to cart", label)
-        prem.write("E18", "Aprovação pedido → venda", label)
+        prem.write(15, PREM_LABEL_COL, "View item / sessão", label)
+        prem.write(16, PREM_LABEL_COL, "Add to cart / view item", label)
+        prem.write(17, PREM_LABEL_COL, "Purchase / add to cart", label)
+        prem.write(18, PREM_LABEL_COL, "Aprovação pedido → venda", label)
     stage_by_prem_row = {
         PREM_MONTHLY_RATE_ROWS[i]: PREM_FUNNEL_CONTROL_STAGES[i]
         for i in range(len(PREM_MONTHLY_RATE_ROWS))
@@ -2873,33 +3019,49 @@ def main():
         prem_col = xlsxwriter.utility.xl_col_to_name(col)
         previous_prem_col = xlsxwriter.utility.xl_col_to_name(col - 1) if idx > 0 else None
         revenue = projected_revenue[idx]
-        prem.write_number(13, col, revenue, input_currency)
+        prem_cps_anchor = f"'Realista'!${scen_mediana_col_name}$34"
+        prem.write_formula(
+            13,
+            col,
+            prem_faturamento_alvo_formula(
+                prem_col,
+                is_inside_sales=is_inside_sales,
+                has_lead_quali=has_lead_quali,
+                use_unified_breakeven=use_unified_breakeven,
+                is_marketplace=is_marketplace,
+                analysis_media_from_gp=analysis_media_from_gp,
+                reference_cps_cell=prem_cps_anchor,
+                tm_recurrence_months=int(tm_recurrence_months or 1),
+            ),
+            formula_currency,
+            revenue,
+        )
         if is_inside_sales and has_lead_quali:
-            prem.write_number(14, col, view_rates[idx], input_percent)
-            prem.write_number(15, col, cart_rates[idx], input_percent)
-            prem.write_number(16, col, lead_lead_quali_rates[idx], input_percent)
-            prem.write_number(17, col, lead_quali_mql_rates[idx], input_percent)
-            prem.write_number(18, col, mql_sql_rates[idx], input_percent)
-            prem.write_number(19, col, sql_sale_rates[idx], input_percent)
+            prem.write_number(15, col, view_rates[idx], input_percent)
+            prem.write_number(16, col, cart_rates[idx], input_percent)
+            prem.write_number(17, col, lead_lead_quali_rates[idx], input_percent)
+            prem.write_number(18, col, lead_quali_mql_rates[idx], input_percent)
+            prem.write_number(19, col, mql_sql_rates[idx], input_percent)
+            prem.write_number(20, col, sql_sale_rates[idx], input_percent)
             prem.write_formula(
-                20,
+                21,
                 col,
-                f"={prem_col}17*{prem_col}18*{prem_col}19*{prem_col}20",
+                f"={prem_col}18*{prem_col}19*{prem_col}20*{prem_col}21",
                 formula_percent,
                 lead_to_sale_rates[idx],
             )
         elif not is_inside_sales and use_unified_breakeven:
-            prem.write_number(14, col, view_rates[idx], input_percent)
-            prem.write_number(15, col, cart_rates[idx], input_percent)
+            prem.write_number(15, col, view_rates[idx], input_percent)
+            prem.write_number(16, col, cart_rates[idx], input_percent)
             checkout_to_order = (
                 realista["checkout_shipping"][idx]
                 * realista["shipping_payment"][idx]
                 * realista["payment_order"][idx]
             )
-            prem.write_number(16, col, realista["add_view_cart"][idx], input_percent)
-            prem.write_number(17, col, realista["viewcart_checkout"][idx], input_percent)
-            prem.write_number(18, col, checkout_to_order, input_percent)
-            prem.write_number(19, col, approval_rates[idx], input_percent)
+            prem.write_number(17, col, realista["add_view_cart"][idx], input_percent)
+            prem.write_number(18, col, realista["viewcart_checkout"][idx], input_percent)
+            prem.write_number(19, col, checkout_to_order, input_percent)
+            prem.write_number(20, col, approval_rates[idx], input_percent)
             session_to_sale = (
                 view_rates[idx]
                 * cart_rates[idx]
@@ -2909,9 +3071,9 @@ def main():
                 * approval_rates[idx]
             )
             prem.write_formula(
-                20,
+                21,
                 col,
-                f"={prem_col}15*{prem_col}16*{prem_col}17*{prem_col}18*{prem_col}19*{prem_col}20",
+                f"={prem_col}16*{prem_col}17*{prem_col}18*{prem_col}19*{prem_col}20*{prem_col}21",
                 formula_percent,
                 session_to_sale,
             )
@@ -2930,55 +3092,64 @@ def main():
                 )
                 prem.write_formula(prem_row_0, col, rate_formula, input_percent, rate_series[series_idx][idx])
             prem.write_formula(
-                19,
+                20,
                 col,
-                f"={prem_col}17*{prem_col}18*{prem_col}19",
+                f"={prem_col}18*{prem_col}19*{prem_col}20",
                 formula_percent,
                 lead_to_sale_rates[idx],
             )
         elif is_inside_sales:
-            prem.write_number(14, col, view_rates[idx], input_percent)
-            prem.write_number(15, col, cart_rates[idx], input_percent)
-            prem.write_number(16, col, lead_mql_rates[idx], input_percent)
-            prem.write_number(17, col, mql_sql_rates[idx], input_percent)
-            prem.write_number(18, col, sql_sale_rates[idx], input_percent)
+            prem.write_number(15, col, view_rates[idx], input_percent)
+            prem.write_number(16, col, cart_rates[idx], input_percent)
+            prem.write_number(17, col, lead_mql_rates[idx], input_percent)
+            prem.write_number(18, col, mql_sql_rates[idx], input_percent)
+            prem.write_number(19, col, sql_sale_rates[idx], input_percent)
             prem.write_formula(
-                19,
+                20,
                 col,
-                f"={prem_col}15*{prem_col}16*{prem_col}17*{prem_col}18",
+                f"={prem_col}18*{prem_col}19*{prem_col}20",
                 formula_percent,
                 lead_to_sale_rates[idx],
             )
         else:
-            prem.write_number(14, col, view_rates[idx], input_percent)
-            prem.write_number(15, col, cart_rates[idx], input_percent)
-            prem.write_number(16, col, cart_to_purchase, input_percent)
-            prem.write_number(17, col, approval_rates[idx], input_percent)
+            prem.write_number(15, col, view_rates[idx], input_percent)
+            prem.write_number(16, col, cart_rates[idx], input_percent)
+            prem.write_number(17, col, cart_to_purchase, input_percent)
+            prem.write_number(18, col, approval_rates[idx], input_percent)
     if analysis_media_from_gp:
-        media_label_row = 21 if is_inside_sales and not has_lead_quali else 19
-        media_value_row = 20 if is_inside_sales and not has_lead_quali else 18
-        prem.write(media_label_row, 4, "Investimento mídia (GP linha 5)", label)
+        media_excel_row = prem_media_curve_excel_row(
+            analysis_media_from_gp=True,
+            is_inside_sales=is_inside_sales,
+            has_lead_quali=has_lead_quali,
+            use_unified_breakeven=use_unified_breakeven,
+            is_marketplace=is_marketplace,
+        )
+        assert media_excel_row is not None
+        media_write_row = media_excel_row - 1
+        prem.write(media_write_row, PREM_LABEL_COL, "Investimento mídia (GP linha 5)", label)
         for idx in range(projection_months):
-            prem.write_number(media_value_row, prem_proj_start_col + idx, projected_media[idx], input_currency)
-    prem.data_validation("F4:F7", {"validate": "decimal", "criteria": ">", "value": 0})
-    prem.data_validation(f"F14:{prem_proj_last_name}14", {"validate": "decimal", "criteria": ">", "value": 0})
+            prem.write_number(media_write_row, prem_proj_start_col + idx, projected_media[idx], input_currency)
+    prem.data_validation(f"{_prem_val}4:{_prem_val}7", {"validate": "decimal", "criteria": ">", "value": 0})
     if is_inside_sales and has_lead_quali:
         prem.data_validation(
-            f"F15:{prem_proj_last_name}20",
+            f"{prem_first_month_col}15:{prem_proj_last_name}20",
             {"validate": "decimal", "criteria": "between", "minimum": 0, "maximum": max_conversion_rate},
         )
     elif not is_inside_sales and use_unified_breakeven:
         prem.data_validation(
-            f"F15:{prem_proj_last_name}20",
+            f"{prem_first_month_col}15:{prem_proj_last_name}20",
             {"validate": "decimal", "criteria": "between", "minimum": 0, "maximum": max_conversion_rate},
         )
     elif is_inside_sales and not has_lead_quali:
         prem.data_validation(
-            f"F15:{prem_proj_last_name}19",
+            f"{prem_first_month_col}16:{prem_proj_last_name}21",
             {"validate": "decimal", "criteria": "between", "minimum": 0, "maximum": max_conversion_rate},
         )
     else:
-        prem.data_validation(f"F15:{prem_proj_last_name}18", {"validate": "decimal", "criteria": "between", "minimum": 0, "maximum": 1})
+        prem.data_validation(
+            f"{prem_first_month_col}15:{prem_proj_last_name}18",
+            {"validate": "decimal", "criteria": "between", "minimum": 0, "maximum": 1},
+        )
     prem_note_row = 34 if use_prem_funnel_controls else (
         23
         if use_unified_breakeven or (analysis_media_from_gp and is_inside_sales and not has_lead_quali)
@@ -2997,7 +3168,15 @@ def main():
                 else ""
             )
             + (
-                "Investimento projetado = últimos meses do GP (linha 5, aba 6.0); F5 = Flow competência. "
+                "Ticket médio: baseline editável B33; curva linha 15 (=B33, fixo em todos os meses). "
+                "Alterar B33 recalcula faturamento nos cenários. "
+            )
+            + (
+                "Faturamento alvo (linha 14) = vendas × ticket — funil forward a partir da mídia editável ÷ CPS; "
+                "não inclui fee V4 (breakeven competência = linha 9). "
+            )
+            + (
+                "Investimento projetado = últimos meses do GP (linha 5, aba 6.0); G5 = Flow competência. "
                 if analysis_media_from_gp
                 else ""
             )
@@ -3008,7 +3187,7 @@ def main():
                     "Visitas → Compras (linha 20) é calculada automaticamente a partir das taxas operacionais. "
                     if is_marketplace
                     else
-                    "Leads → Vendas (linha 20) é calculada automaticamente a partir das taxas operacionais. "
+                    "Leads → Vendas (linha 21) é calculada automaticamente a partir das taxas operacionais. "
                     if is_inside_sales
                     else (
                     "Sessão → Venda (linha 21) é calculada automaticamente a partir das taxas operacionais. "
@@ -3162,7 +3341,7 @@ def main():
             28: "=B27",
             29: "=B21/B24",
             30: "=B22/B25",
-            32: "='Premissas'!F10",
+            32: prem_future_cell(10),
         }
         # IS com recorrência: linha 18 (faturamento histórico) precisa ser LTV = vendas × ticket × meses.
         # A fórmula padrão ='Premissas'!B10 usa receita bruta do GP, que subestima em 1/rec_months.
@@ -3205,7 +3384,7 @@ def main():
         for idx, proj in enumerate(projections):
             col = 4 + idx
             month_col = xlsxwriter.utility.xl_col_to_name(col)
-            prem_col = xlsxwriter.utility.xl_col_to_name(5 + idx)
+            prem_col = xlsxwriter.utility.xl_col_to_name(prem_proj_start_col + idx)
             previous_col = xlsxwriter.utility.xl_col_to_name(col - 1)
             proj_sales = be_proj_sales(proj)
             monthly_values = {
@@ -3247,14 +3426,14 @@ def main():
                 cps_formula = div_formula(f"{month_col}4/{month_col}5")
             formulas = {
                 2: f"={month_col}3+{month_col}4",
-                3: "='Premissas'!F4",
-                4: None if analysis_media_from_gp else "='Premissas'!F5",
+                3: prem_future_cell(4),
+                4: None if analysis_media_from_gp else prem_future_cell(5),
                 5: impressions_formula,
                 6: cps_formula,
                 7: div_formula(f"{month_col}8/{month_col}5"),
                 8: div_formula(f"{month_col}11/{month_col}10"),
                 9: div_formula(f"{month_col}4/{month_col}8"),
-                10: f"='Premissas'!{prem_col}19" if is_inside_sales else f"='Premissas'!{prem_col}18",
+                10: f"='Premissas'!{prem_col}20" if is_inside_sales else f"='Premissas'!{prem_col}18",
                 11: (
                     div_formula(f"{month_col}18/({month_col}15*{be_recurrence})")
                     if be_ltv_sales
@@ -3264,10 +3443,10 @@ def main():
                 13: (
                     f"={inside_sales_lead_to_sale_expr(prem_col, has_lead_quali)}"
                     if is_inside_sales
-                    else f"='Premissas'!{prem_col}15*'Premissas'!{prem_col}16*'Premissas'!{prem_col}17"
+                    else f"={full_funnel_rate_expr(prem_col)}"
                 ),
-                15: "=$B$15" if be_ltv_sales else ("=B15" if idx == 0 else f"={previous_col}15*1.01"),
-                16: "='Premissas'!F7",
+                15: f"='Premissas'!{prem_col}{PREM_TICKET_ROW}",
+                16: prem_future_cell(7),
                 18: f"='Premissas'!{prem_col}14",
                 19: f"=SUM($E18:{month_col}18)",
                 20: f"={month_col}18/{month_col}4",
@@ -3355,7 +3534,7 @@ def main():
                 else div_formula("C11/C5")
             ),
             15: div_formula("C18/C11"),
-            16: "='Premissas'!F7",
+            16: prem_future_cell(7),
             18: f"=SUM(E18:{be_proj_last_name}18)",
             19: "=C18",
             20: "=C18/C4",
@@ -3367,7 +3546,7 @@ def main():
             28: "=ROUND(B28+C27,2)",
             29: "=C21/C24",
             30: "=(B22+C22)/(B25+C25)",
-            32: "='Premissas'!F10",
+            32: prem_future_cell(10),
         }
         for row_num, value in aggregate_values.items():
             fmt = formula_percent if row_num in (7, 10, 13, 16) else formula_int if row_num in (5, 8, 11) else formula_number if row_num in (20, 29, 30) else formula_currency
@@ -3509,16 +3688,25 @@ def main():
             )
             col = 4 + idx
             col_name = xlsxwriter.utility.xl_col_to_name(col)
-            prem_col = xlsxwriter.utility.xl_col_to_name(5 + idx)
+            prem_col = xlsxwriter.utility.xl_col_to_name(prem_proj_start_col + idx)
             if is_inside_sales:
                 if has_lead_quali:
+                    _prem_rates = PREM_EXCEL_FUNNEL_RATES_IS_LQ
+                    _be_rate_rows = (38, 40, 42, 44, 46, 48)
+                    _rate_keys = (
+                        "session_view",
+                        "view_add",
+                        "add_view_cart",
+                        "viewcart_checkout",
+                        "checkout_shipping",
+                        "shipping_payment",
+                    )
                     rate_map = {
-                        38: (f"='Premissas'!{prem_col}15", minimum_full_rates["session_view"][idx]),
-                        40: (f"='Premissas'!{prem_col}16", minimum_full_rates["view_add"][idx]),
-                        42: (f"='Premissas'!{prem_col}17", minimum_full_rates["add_view_cart"][idx]),
-                        44: (f"='Premissas'!{prem_col}18", minimum_full_rates["viewcart_checkout"][idx]),
-                        46: (f"='Premissas'!{prem_col}19", minimum_full_rates["checkout_shipping"][idx]),
-                        48: (f"='Premissas'!{prem_col}20", minimum_full_rates["shipping_payment"][idx]),
+                        be_row: (
+                            prem_rate_formula(prem_col, _prem_rates[i]),
+                            minimum_full_rates[key][idx],
+                        )
+                        for i, (be_row, key) in enumerate(zip(_be_rate_rows, _rate_keys))
                     }
                     volume_map = {
                         53: (f"={col_name}11", sales),
@@ -3537,12 +3725,21 @@ def main():
                         57: (div_formula(f"{col_name}4/{col_name}53"), monthly_media / sales if sales else 0),
                     }
                 else:
+                    _prem_rates = PREM_EXCEL_FUNNEL_RATES_IS
+                    _be_rate_rows = (38, 40, 42, 44, 48)
+                    _rate_keys = (
+                        "session_view",
+                        "view_add",
+                        "add_view_cart",
+                        "viewcart_checkout",
+                        "shipping_payment",
+                    )
                     rate_map = {
-                        38: (f"='Premissas'!{prem_col}15", minimum_full_rates["session_view"][idx]),
-                        40: (f"='Premissas'!{prem_col}16", minimum_full_rates["view_add"][idx]),
-                        42: (f"='Premissas'!{prem_col}17", minimum_full_rates["add_view_cart"][idx]),
-                        44: (f"='Premissas'!{prem_col}18", minimum_full_rates["viewcart_checkout"][idx]),
-                        48: (f"='Premissas'!{prem_col}19", minimum_full_rates["shipping_payment"][idx]),
+                        be_row: (
+                            prem_rate_formula(prem_col, _prem_rates[i]),
+                            minimum_full_rates[key][idx],
+                        )
+                        for i, (be_row, key) in enumerate(zip(_be_rate_rows, _rate_keys))
                     }
                     volume_map = {
                         37: (f"={col_name}5", sessions),
@@ -3782,7 +3979,7 @@ def main():
         col = 7 + idx
         col_name = xlsxwriter.utility.xl_col_to_name(col)
         be_col = xlsxwriter.utility.xl_col_to_name(4 + idx)
-        prem_col = xlsxwriter.utility.xl_col_to_name(5 + idx)
+        prem_col = xlsxwriter.utility.xl_col_to_name(prem_proj_start_col + idx)
         purchase = proj["sales"]
         if use_unified_breakeven:
             be_revenue_row, be_ticket_row, be_sales_row, be_media_row, be_cps_row, be_cpv_row = 25, 23, 18, 5, 20, 22
@@ -3810,8 +4007,8 @@ def main():
                 f"='Breakeven 7M'!{be_col}{be_ticket_row}",
                 f"='Breakeven 7M'!{be_col}{be_sales_row}",
                 div_formula(f"{col_name}6/({lead_to_sale_formula})"),
-                div_formula(f"{col_name}7/'Premissas'!{prem_col}16"),
-                div_formula(f"{col_name}8/'Premissas'!{prem_col}15"),
+                div_formula(f"{col_name}7/'Premissas'!{prem_col}17"),
+                div_formula(f"{col_name}8/'Premissas'!{prem_col}16"),
                 f"={lead_to_sale_formula}",
                 div_formula(f"'Breakeven 7M'!{be_col}{be_media_row}/{col_name}9*1000"),
                 f"='Breakeven 7M'!{be_col}{be_cps_row}",
@@ -3841,8 +4038,8 @@ def main():
                 f"='Breakeven 7M'!{be_col}{be_ticket_row}",
                 f"='Breakeven 7M'!{be_col}{be_sales_row}",
                 div_formula(f"{col_name}6/({lead_to_sale_formula})"),
-                div_formula(f"{col_name}7/'Premissas'!{prem_col}16"),
-                div_formula(f"{col_name}8/'Premissas'!{prem_col}15"),
+                div_formula(f"{col_name}7/'Premissas'!{prem_col}17"),
+                div_formula(f"{col_name}8/'Premissas'!{prem_col}16"),
                 f"={lead_to_sale_formula}",
                 div_formula(f"'Breakeven 7M'!{be_col}{be_media_row}/{col_name}9*1000"),
                 f"='Breakeven 7M'!{be_col}{be_cps_row}",
@@ -3868,9 +4065,9 @@ def main():
                 f"='Breakeven 7M'!{be_col}18",
                 f"='Breakeven 7M'!{be_col}15",
                 f"='Breakeven 7M'!{be_col}11",
-                f"={col_name}6/'Premissas'!{prem_col}17",
-                f"={col_name}7/'Premissas'!{prem_col}16",
-                f"={col_name}8/'Premissas'!{prem_col}15",
+                f"={col_name}6/'Premissas'!{prem_col}18",
+                f"={col_name}7/'Premissas'!{prem_col}17",
+                f"={col_name}8/'Premissas'!{prem_col}16",
                 f"={col_name}9*($B$6/$B$5)",
                 f"='Breakeven 7M'!{be_col}13",
                 f"='Breakeven 7M'!{be_col}6",
@@ -3892,8 +4089,8 @@ def main():
             "MQLs → SQLs",
             "SQLs → Vendas",
         ]
-        rate_prem_rows = [15, 16, 17, 18, 19, 20]
-        note_start_row = 23
+        rate_prem_rows = [16, 17, 18, 19, 20, 21]
+        note_start_row = 24
     elif is_inside_sales:
         rate_rows = [
             "Impressões → Cliques",
@@ -3902,21 +4099,21 @@ def main():
             "MQLs → SQLs",
             "SQLs → Vendas",
         ]
-        rate_prem_rows = [15, 16, 17, 18, 19]
-        note_start_row = 22
+        rate_prem_rows = [16, 17, 18, 19, 20]
+        note_start_row = 23
     else:
         rate_rows = ["Sessão → View item", "View item → Add to cart", "Add to cart → Purchase"]
-        rate_prem_rows = [15, 16, 17]
-        note_start_row = 21
+        rate_prem_rows = [16, 17, 18]
+        note_start_row = 22
     for idx, stage in enumerate(rate_rows, 16):
         funnel.write(idx, 6, stage, label)
     rate_series_by_prem_row = {
-        15: view_rates,
-        16: cart_rates,
-        17: lead_lead_quali_rates if is_inside_sales and has_lead_quali else lead_mql_rates if is_inside_sales else lead_to_sale_rates,
-        18: lead_quali_mql_rates if is_inside_sales and has_lead_quali else mql_sql_rates if is_inside_sales else None,
-        19: mql_sql_rates if is_inside_sales and has_lead_quali else sql_sale_rates if is_inside_sales else None,
-        20: sql_sale_rates if is_inside_sales and has_lead_quali else None,
+        16: view_rates,
+        17: cart_rates,
+        18: lead_lead_quali_rates if is_inside_sales and has_lead_quali else lead_mql_rates if is_inside_sales else lead_to_sale_rates,
+        19: lead_quali_mql_rates if is_inside_sales and has_lead_quali else mql_sql_rates if is_inside_sales else None,
+        20: mql_sql_rates if is_inside_sales and has_lead_quali else sql_sale_rates if is_inside_sales else None,
+        21: sql_sale_rates if is_inside_sales and has_lead_quali else None,
     }
     for idx in range(projection_months):
         col = funnel_proj_start_col + idx
@@ -3948,7 +4145,7 @@ def main():
     summary.write_formula("B6", f"='Breakeven 7M'!B{33 if use_unified_breakeven else 28}", card_value, current_result)
     summary.merge_range("E5:G5", "Breakeven mensal", card_label)
     summary.merge_range("E6:G8", "", card_value)
-    summary.write_formula("E6", "='Premissas'!F8", card_value, current_monthly_break_even)
+    summary.write_formula("E6", prem_future_cell(8), card_value, current_monthly_break_even)
     summary.merge_range("H5:J5", f"Receita necessária em {projection_months} meses", card_label)
     summary.merge_range("H6:J8", "", card_value)
     summary.write_formula("H6", f"='Breakeven 7M'!C{36 if use_unified_breakeven else 32}", card_value, future_revenue_required)
@@ -3959,10 +4156,54 @@ def main():
     summary.merge_range("D12:E12", summary_headers[1], header)
     summary.merge_range("F12:G12", summary_headers[2], header)
     summary.merge_range("H12:J12", summary_headers[3], header)
+    _be_result_row = 33 if use_unified_breakeven else 28
+    _be_rev_row = 18 if not use_unified_breakeven else 25
+    _be_conv_row = 13 if not use_unified_breakeven else 19
+    _be_cps_row = 6 if not use_unified_breakeven else 20
+    _be_impressions_row = 5 if not use_unified_breakeven else 6
+    if use_unified_breakeven:
+        from breakeven_unified_sheet import BEU
+
+        _be_result_row = BEU["result_acc"]
+        _be_rev_row = BEU["revenue"]
+        _be_conv_row = BEU["rate_lead_sale"]
+        _be_cps_row = BEU["cps"]
+        _be_impressions_row = BEU["impressions"]
+    _prem_val = prem_value_col_name()
+    _realista = "Realista" if "Realista" in scenario_sheet_order else scenario_sheet_order[0]
     comparison = [
-        ("Faturamento", revenue_total, future_revenue_required, "Recupera déficit + custos futuros"),
-        ("Conversão final", sales_total / leads_total if is_inside_sales and leads_total else sales_total / sessions_total, (sum(p["sales"] for p in projections) / sum(p["sales"] / lead_to_sale_rates[i] for i, p in enumerate(projections) if lead_to_sale_rates[i])) if is_inside_sales else sum(p["sales"] for p in projections) / sum(p["sessions"] for p in projections), "Melhora gradual do funil"),
-        ("Ticket médio", current_ticket, projection_ticket, "LTV projeção nas premissas futuras" if config_data.get("tm_recurrence_months") else "Crescimento leve de 1% ao mês"),
+        (
+            "Faturamento",
+            f"='Breakeven 7M'!B{_be_rev_row}",
+            prem_future_cell(10),
+            "Recupera déficit + custos futuros",
+            revenue_total,
+            future_revenue_required,
+            normal_currency,
+        ),
+        (
+            "Conversão final",
+            f"='Breakeven 7M'!B{_be_conv_row}",
+            f"='{_realista}'!{scen_total_col_name}33",
+            "Melhora gradual do funil",
+            sales_total / leads_total if is_inside_sales and leads_total else sales_total / sessions_total,
+            (
+                sum(p["sales"] for p in projections)
+                / sum(p["sales"] / lead_to_sale_rates[i] for i, p in enumerate(projections) if lead_to_sale_rates[i])
+                if is_inside_sales
+                else sum(p["sales"] for p in projections) / sum(p["sessions"] for p in projections)
+            ),
+            normal_percent,
+        ),
+        (
+            "Ticket médio",
+            prem_ticket_baseline_ref(),
+            prem_ticket_baseline_ref(),
+            "Fixo — baseline B33 (Premissas)",
+            current_ticket,
+            current_ticket,
+            normal_currency,
+        ),
     ]
     imp_meta = config_data.get("impression_traceability") or {}
     if is_inside_sales and imp_meta:
@@ -3970,54 +4211,65 @@ def main():
         comparison.append(
             (
                 "Impressões",
-                imp_meta.get("funnel_accumulated", sessions_total),
-                m1_impressions,
+                f"='Breakeven 7M'!B{_be_impressions_row}",
+                f"='{_realista}'!{scen_total_col_name}16",
                 (
                     f"Acum. funil {imp_meta.get('funnel_accumulated', 0):,.0f} · "
                     f"M1 {m1_impressions:,.0f} = Flow ÷ CPI mediano "
                     f"(≠ mediana mensal {imp_meta.get('funnel_median_monthly', 0):,.0f})"
                 ),
+                imp_meta.get("funnel_accumulated", sessions_total),
+                m1_impressions,
+                normal,
             )
         )
     comparison.extend(
         [
-        (
-            "Custo por impressão" if is_inside_sales else "Custo por sessão",
-            media_total / sessions_total if sessions_total else 0,
-            imp_meta.get("projection_cps_median", projection_months * monthly_media / sum(p["sessions"] for p in projections))
-            if is_inside_sales and imp_meta
-            else projection_months * monthly_media / sum(p["sessions"] for p in projections),
-            "Histórico acum. vs CPI mediano da projeção (Premissas G34)"
-            if is_inside_sales and imp_meta
-            else "Exige eficiência e tráfego não pago",
-        ),
-        ("Resultado líquido", current_result, 0, f"Projeto zerado no {minimum_breakeven_label}"),
+            (
+                "Custo por impressão" if is_inside_sales else "Custo por sessão",
+                f"='Breakeven 7M'!B{_be_cps_row}",
+                f"='{_realista}'!{scen_total_col_name}34",
+                "Histórico acum. vs CPI mediano da projeção (Premissas G34)"
+                if is_inside_sales and imp_meta
+                else "Exige eficiência e tráfego não pago",
+                media_total / sessions_total if sessions_total else 0,
+                imp_meta.get("projection_cps_median", projection_months * monthly_media / sum(p["sessions"] for p in projections))
+                if is_inside_sales and imp_meta
+                else projection_months * monthly_media / sum(p["sessions"] for p in projections),
+                normal_currency,
+            ),
+            (
+                "Resultado líquido",
+                f"='Breakeven 7M'!B{_be_result_row}",
+                f"='Breakeven 7M'!{be_proj_last_name}{_be_result_row}",
+                f"Projeto zerado no {minimum_breakeven_label}",
+                current_result,
+                0,
+                normal_currency,
+            ),
         ]
     )
-    for ridx, (indicator, current, minimum, reading) in enumerate(comparison, 12):
+    for ridx, (indicator, current_formula, minimum_formula, reading, current_val, minimum_val, fmt) in enumerate(
+        comparison, 12
+    ):
         summary.merge_range(ridx, 1, ridx, 2, indicator, label)
-        fmt = (
-            normal_percent
-            if "Conversão" in indicator
-            else normal
-            if "Impressões" in indicator
-            else normal_currency
-        )
-        summary.merge_range(ridx, 3, ridx, 4, current, fmt)
-        summary.merge_range(ridx, 5, ridx, 6, minimum, fmt)
+        summary.merge_range(ridx, 3, ridx, 4, "", fmt)
+        summary.write_formula(ridx, 3, current_formula, fmt, current_val)
+        summary.merge_range(ridx, 5, ridx, 6, "", fmt)
+        summary.write_formula(ridx, 5, minimum_formula, fmt, minimum_val)
         summary.merge_range(ridx, 7, ridx, 9, reading, normal)
 
     summary.merge_range("B20:J20", "Evolução financeira", section)
-    chart = workbook.add_chart({"type": "line"})
     chart_result_row = 28
     if use_unified_breakeven:
         from breakeven_unified_sheet import BEU
 
         chart_result_row = BEU["result_acc"]
+    chart = workbook.add_chart({"type": "line"})
     chart.add_series(
         {
             "name": "Resultado líquido acumulado",
-            "categories": f"='Premissas'!$F$13:${prem_proj_last_name}$13",
+            "categories": f"='Premissas'!${prem_value_col_name()}$13:${prem_proj_last_name}$13",
             "values": f"='Breakeven 7M'!$E${chart_result_row}:${be_proj_last_name}${chart_result_row}",
             "line": {"color": colors["teal"], "width": 3},
             "marker": {"type": "circle", "size": 6, "border": {"color": colors["teal"]}, "fill": {"color": colors["white"]}},
@@ -4040,18 +4292,69 @@ def main():
         ),
         note,
     )
+    _status_scenario = _realista
+    _status_result_row = 11
     breakeven_status_text = (
-        "JÁ BREAKEVADO NO HISTÓRICO"
+        "JÁ BREAKEVADO"
         if already_historical_breakeven
         else (
-            f"BREAKEVEN NO {minimum_breakeven_label.upper()}"
+            "BREAKEVEN ATINGIDO"
             if projections[-1]["cumulative_result"] >= -0.01
-            else f"REVISAR CENÁRIO — {minimum_breakeven_label.upper()}"
+            else "REVISAR CENÁRIO"
         )
     )
-    summary_status_fmt = status_ok if projections[-1]["cumulative_result"] >= -0.01 or already_historical_breakeven else status_bad
-    summary.merge_range("H29:J29", "Status", card_label)
-    summary.merge_range("H30:J32", breakeven_status_text, summary_status_fmt)
+    summary.set_column("K:K", None, None, {"hidden": True})
+    summary.write_formula(
+        "K30",
+        f"='{_status_scenario}'!{scen_proj_last_name}{_status_result_row}",
+        formula_currency,
+        projections[-1]["cumulative_result"],
+    )
+    summary.write_formula(
+        "K31",
+        f"='{_status_scenario}'!B{_status_result_row}",
+        formula_currency,
+        current_result,
+    )
+    summary.merge_range("H29:J29", f"Status · {_status_scenario}", card_label)
+    _status_verdict_formula = breakeven_verdict_formula(
+        sheet=_status_scenario,
+        result_row=_status_result_row,
+        current_col="B",
+        last_proj_col=scen_proj_last_name,
+        threshold="0",
+    )
+    _status_horizon_formula = breakeven_horizon_formula(
+        sheet=_status_scenario,
+        result_row=_status_result_row,
+        header_row=2,
+        current_col="B",
+        first_proj_col=scen_proj_first_name,
+        last_proj_col=scen_proj_last_name,
+        projection_months=scenario_visible_months,
+        threshold="0",
+    )
+    summary.merge_range("H30:J30", "", status_card)
+    summary.write_formula("H30", _status_verdict_formula, status_card, breakeven_status_text)
+    summary.merge_range("H31:J31", "", status_card_small)
+    summary.write_formula("H31", _status_horizon_formula, status_card_small, minimum_breakeven_label)
+    # CF com refs na mesma aba (K30/K31) — cross-sheet quebra no import p/ Google Sheets.
+    for _status_range, _ok, _bad in (
+        ("H30:J30", status_ok, status_bad),
+        ("H31:J31", status_ok, status_bad),
+    ):
+        summary.conditional_format(
+            _status_range,
+            {"type": "formula", "criteria": "=$K$30>=0", "format": _ok},
+        )
+        summary.conditional_format(
+            _status_range,
+            {"type": "formula", "criteria": "=$K$31>=0", "format": _ok},
+        )
+        summary.conditional_format(
+            _status_range,
+            {"type": "formula", "criteria": "=AND($K$30<0,$K$31<0)", "format": _bad},
+        )
 
     summary.merge_range("B42:J42", "Comparativo dos cenários", section)
     for col, text in enumerate(
@@ -4124,17 +4427,76 @@ def main():
             summary.write_formula(idx, 5, f"='{sheet}'!{scen_total_col_name}4", formula_currency, media)
             summary.merge_range(idx, 7, idx, 8, "", formula_currency)
             summary.write_formula(idx, 7, f"='{sheet}'!{scen_total_col_name}11", formula_currency, balance)
-        summary.write(
-            idx,
-            9,
-            month,
-            status_ok if month != "Não breakeva" else status_bad,
+        _month_formula = (
+            breakeven_horizon_formula(
+                sheet="Breakeven 7M",
+                result_row=_be_result_row,
+                header_row=2,
+                current_col="B",
+                first_proj_col="E",
+                last_proj_col=be_proj_last_name,
+                projection_months=projection_months,
+            )
+            if name == "Cenário mínimo (Breakeven)"
+            else scenario_breakeven_month_formula(
+                sheet=name,
+                result_row=11,
+                header_row=2,
+                first_proj_col=scen_proj_first_name,
+                last_proj_col=scen_proj_last_name,
+                projection_months=scenario_visible_months,
+            )
+        )
+        summary.write_formula(idx, 9, _month_formula, label, month)
+
+    # Engenharia Reversa (Inside Sales)
+    if is_inside_sales:
+        from engenharia_reversa_sheet import write_engenharia_reversa_worksheet
+
+        realista_financial = [
+            {
+                "cost_total": fin["monthly_cost"],
+                "sales": fin["sales"],
+                "result_month": fin["monthly_result"],
+                "leads": 0,
+            }
+            for fin in scenario_financial_plans["Realista"][:scenario_visible_months]
+        ]
+        write_engenharia_reversa_worksheet(
+            workbook,
+            formats={
+                "label": label,
+                "header": header,
+                "section": section,
+                "normal": normal,
+                "formula_currency": formula_currency,
+                "formula_percent": formula_percent,
+                "formula_number": formula_number,
+                "formula_int": formula_int,
+                "input_currency": input_currency,
+                "input_percent": input_percent,
+            },
+            scenario_sheet_order=scenario_sheet_order,
+            scen_proj_first_name=scen_proj_first_name,
+            scen_proj_last_name=scen_proj_last_name,
+            scen_mediana_col_name=scen_mediana_col_name,
+            month_headers=scenario_sheet_headers,
+            has_lead_quali=has_lead_quali,
+            extra_stage_label=extra_stage_label,
+            config_data=config_data,
+            realista_financial=realista_financial,
+            margin=margin,
+            max_conversion_rate=max_conversion_rate,
         )
 
     # Ordem das abas
     summary.activate()
     summary.set_first_sheet()
-    workbook.worksheets_objs = [summary, be, *scenario_worksheets, funnel, prem, data]
+    er_sheet = workbook.get_worksheet_by_name("Engenharia Reversa")
+    sheet_order = [summary, be, *scenario_worksheets, funnel, prem, data]
+    if er_sheet is not None:
+        sheet_order.insert(2, er_sheet)
+    workbook.worksheets_objs = sheet_order
 
     workbook.close()
     print(output)

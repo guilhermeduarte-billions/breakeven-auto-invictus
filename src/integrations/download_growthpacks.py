@@ -15,15 +15,14 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaIoBaseDownload
 
+from google_credentials import load_credentials
+
 PROJECT = Path(__file__).resolve().parents[2]
 PORTFOLIO_DIR = PROJECT / "projects"
-CRED_PATH = PROJECT.parent / "assessor-pessoal" / "mcp" / "credentials" / "google_sheets_token.json"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -34,21 +33,6 @@ def latest_index() -> Path:
             "Index não encontrado. Rode prepare_strategy_review_projects.py primeiro."
         )
     return index
-
-
-def load_credentials() -> Credentials:
-    info = json.loads(CRED_PATH.read_text(encoding="utf-8"))
-    creds = Credentials(
-        token=info.get("token"),
-        refresh_token=info.get("refresh_token"),
-        token_uri=info.get("token_uri", "https://oauth2.googleapis.com/token"),
-        client_id=info.get("client_id"),
-        client_secret=info.get("client_secret"),
-        scopes=list(info.get("scopes") or []),
-    )
-    if creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-    return creds
 
 
 def extract_file_id(link: str | None) -> str | None:

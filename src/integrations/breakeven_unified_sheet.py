@@ -3,6 +3,15 @@ from __future__ import annotations
 
 import xlsxwriter
 
+from generate_breakeven_helpers import (
+    PREM_EXCEL_FUNNEL_RATES_IS_LQ,
+    PREM_VALUE_COL,
+    ecommerce_session_to_sale_expr,
+    prem_future_cell,
+    prem_rate_formula,
+    premissas_ticket_cell,
+)
+
 BEU = {
     "header": 2,
     "cost_total": 3,
@@ -307,7 +316,7 @@ def write_unified_breakeven_worksheet(
         BEU["result_acc"]: f"=B{BEU['result_month']}",
         BEU["roi_month"]: div_formula(f"B{BEU['mc_month']}/B{BEU['cost_month']}"),
         BEU["roi_project"]: div_formula(f"B{BEU['mc_acc']}/B{BEU['cost_acc']}"),
-        BEU["future_revenue"]: "='Premissas'!F10",
+        BEU["future_revenue"]: prem_future_cell(10),
     }
     volume_only = {BEU["clicks"], BEU["leads"], BEU["lead_quali"], BEU["mqls"], BEU["sqls"]}
     for row in row_labels:
@@ -330,23 +339,28 @@ def write_unified_breakeven_worksheet(
     for idx, proj in enumerate(projections):
         col = 4 + idx
         col_name = xlsxwriter.utility.xl_col_to_name(col)
-        prem_col = xlsxwriter.utility.xl_col_to_name(5 + idx)
+        prem_col = xlsxwriter.utility.xl_col_to_name(PREM_VALUE_COL + idx)
         previous_col = xlsxwriter.utility.xl_col_to_name(col - 1)
         cached = minimum_cached[idx]
 
+        _prem_rates = PREM_EXCEL_FUNNEL_RATES_IS_LQ
         monthly_formulas = {
             BEU["cost_total"]: f"={col_name}{BEU['fee']}+{col_name}{BEU['media']}",
-            BEU["fee"]: "='Premissas'!F4",
-            BEU["media"]: "='Premissas'!F5",
-            BEU["rate_imp_click"]: f"='Premissas'!{prem_col}15",
-            BEU["rate_click_lead"]: f"='Premissas'!{prem_col}16",
-            BEU["rate_lead_quali"]: f"='Premissas'!{prem_col}17",
-            BEU["rate_quali_mql"]: f"='Premissas'!{prem_col}18",
-            BEU["rate_mql_sql"]: f"='Premissas'!{prem_col}19",
-            BEU["rate_sql_sale"]: f"='Premissas'!{prem_col}20",
-            BEU["rate_lead_sale"]: f"={inside_sales_lead_to_sale_expr(prem_col, True)}",
-            BEU["ticket"]: f"=B{BEU['ticket']}" if idx == 0 else f"={previous_col}{BEU['ticket']}*1.01",
-            BEU["margin"]: "='Premissas'!F7",
+            BEU["fee"]: prem_future_cell(4),
+            BEU["media"]: prem_future_cell(5),
+            BEU["rate_imp_click"]: prem_rate_formula(prem_col, _prem_rates[0]),
+            BEU["rate_click_lead"]: prem_rate_formula(prem_col, _prem_rates[1]),
+            BEU["rate_lead_quali"]: prem_rate_formula(prem_col, _prem_rates[2]),
+            BEU["rate_quali_mql"]: prem_rate_formula(prem_col, _prem_rates[3]),
+            BEU["rate_mql_sql"]: prem_rate_formula(prem_col, _prem_rates[4]),
+            BEU["rate_sql_sale"]: prem_rate_formula(prem_col, _prem_rates[5]),
+            BEU["rate_lead_sale"]: (
+                f"={ecommerce_session_to_sale_expr(prem_col)}"
+                if is_ecommerce
+                else f"={inside_sales_lead_to_sale_expr(prem_col, True)}"
+            ),
+            BEU["ticket"]: f"={premissas_ticket_cell(prem_col)}",
+            BEU["margin"]: prem_future_cell(7),
             BEU["revenue"]: f"='Premissas'!{prem_col}14",
             BEU["revenue_acc"]: f"=SUM($E{BEU['revenue']}:{col_name}{BEU['revenue']})",
             BEU["sales"]: div_formula(f"{col_name}{BEU['revenue']}/{col_name}{BEU['ticket']}"),
@@ -467,7 +481,7 @@ def write_unified_breakeven_worksheet(
         BEU["cost_sql"]: div_formula(f"C{BEU['media']}/C{BEU['sqls']}"),
         BEU["cpv"]: div_formula(f"C{BEU['media']}/C{BEU['sales']}"),
         BEU["ticket"]: div_formula(f"C{BEU['revenue']}/C{BEU['sales']}"),
-        BEU["margin"]: "='Premissas'!F7",
+        BEU["margin"]: prem_future_cell(7),
         BEU["revenue"]: f"=SUM(E{BEU['revenue']}:{be_proj_last_name}{BEU['revenue']})",
         BEU["revenue_acc"]: f"=C{BEU['revenue']}",
         BEU["roas"]: div_formula(f"C{BEU['revenue']}/C{BEU['media']}"),
@@ -479,7 +493,7 @@ def write_unified_breakeven_worksheet(
         BEU["result_acc"]: f"=ROUND(B{BEU['result_acc']}+C{BEU['result_month']},2)",
         BEU["roi_month"]: div_formula(f"C{BEU['mc_month']}/C{BEU['cost_month']}"),
         BEU["roi_project"]: div_formula(f"(B{BEU['mc_acc']}+C{BEU['mc_acc']})/(B{BEU['cost_acc']}+C{BEU['cost_acc']})"),
-        BEU["future_revenue"]: "='Premissas'!F10",
+        BEU["future_revenue"]: prem_future_cell(10),
     }
     for row, formula in aggregate_formulas.items():
         be.write_formula(beu_write_index(row), 2, formula, fmt_for(row), aggregate_values.get(row, 0))

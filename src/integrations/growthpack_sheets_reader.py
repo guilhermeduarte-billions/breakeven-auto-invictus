@@ -10,16 +10,12 @@ from pathlib import Path
 from typing import Any
 
 import openpyxl
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-PROJECT = Path(__file__).resolve().parents[2]
-CRED_PATH = PROJECT.parent / "assessor-pessoal" / "mcp" / "credentials" / "google_sheets_token.json"
-OAUTH_ACCOUNT_EMAIL = "rafael.clarindo@v4company.com"
-XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+from google_credentials import load_credentials, oauth_account_hint
 
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 EXCEL_EPOCH = datetime(1899, 12, 30)
 SERIAL_DATE_MIN = 30_000  # ~1982
 SERIAL_DATE_MAX = 60_000  # ~2064
@@ -60,28 +56,8 @@ class SheetGrid:
         return SheetWorksheetAdapter(self._grid)
 
 
-def load_google_credentials() -> Credentials:
-    if not CRED_PATH.exists():
-        raise FileNotFoundError(f"OAuth token não encontrado: {CRED_PATH}")
-    info = json.loads(CRED_PATH.read_text(encoding="utf-8"))
-    creds = Credentials(
-        token=info.get("token"),
-        refresh_token=info.get("refresh_token"),
-        token_uri=info.get("token_uri", "https://oauth2.googleapis.com/token"),
-        client_id=info.get("client_id"),
-        client_secret=info.get("client_secret"),
-        scopes=list(info.get("scopes") or []),
-    )
-    if creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-        info.update(
-            {
-                "token": creds.token,
-                "expiry": creds.expiry.isoformat() if creds.expiry else None,
-            }
-        )
-        CRED_PATH.write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
-    return creds
+def load_google_credentials():
+    return load_credentials()
 
 
 def extract_spreadsheet_id(link: str | None) -> str | None:
@@ -195,7 +171,7 @@ def read_workbook_sheet_via_drive_export(
     except HttpError as error:
         raise RuntimeError(
             f"Drive export falhou para {spreadsheet_id}: HTTP {error.resp.status}. "
-            f"Compartilhe o GP com a conta OAuth ({OAUTH_ACCOUNT_EMAIL})."
+            f"Compartilhe o GP com a conta OAuth ({oauth_account_hint()})."
         ) from error
     workbook = openpyxl.load_workbook(io.BytesIO(payload), data_only=True)
     if sheet_name not in workbook.sheetnames:
@@ -294,7 +270,7 @@ def open_growthpack_worksheet(
                     raise RuntimeError(
                         f"Leitura online falhou para {spreadsheet_id}. "
                         + " | ".join(online_errors)
-                        + f". Compartilhe o GP com {OAUTH_ACCOUNT_EMAIL} "
+                        + f". Compartilhe o GP com {oauth_account_hint()} "
                         "ou use --gp-source local."
                     ) from error
 
@@ -316,3 +292,39 @@ def open_growthpack_worksheet(
             f"Growth Pack indisponível (online e local). ID: {spreadsheet_id}. {hint}"
         )
     raise FileNotFoundError(f"Growth Pack indisponível. {hint}")
+
+
+def open_growthpack_worksheet_by_id(
+    spreadsheet_id: str,
+    sheet_name: str,
+    *,
+    source: str = "online",
+) -> tuple[Any, str]:
+    """Abre aba de um GP pelo documentId (sem manifest local)."""
+    if source not in {"online", "local", "auto"}:
+        raise ValueError(f"source inválido: {source!r} (use online, local ou auto)")
+    if not spreadsheet_id:
+        raise ValueError("spreadsheet_id ausente")
+
+    creds = load_google_credentials()
+    online_errors: list[str] = []
+    if source in {"online", "auto"}:
+        try:
+            grid = read_sheet_grid(creds, spreadsheet_id, sheet_name)
+            return grid.as_worksheet(), "online"
+        except HttpError as error:
+            online_errors.append(f"Sheets API HTTP {error.resp.status}")
+        try:
+            worksheet = read_workbook_sheet_via_drive_export(
+                creds, spreadsheet_id, sheet_name
+            )
+            return worksheet, "online-drive-export"
+        except (HttpError, RuntimeError, KeyError) as error:
+            online_errors.append(str(error))
+            if source == "online":
+                raise RuntimeError(
+                    f"Leitura online falhou para {spreadsheet_id}. "
+                    + " | ".join(online_errors)
+                    + f". Compartilhe o GP com {oauth_account_hint()}."
+                ) from error
+    raise FileNotFoundError(f"Growth Pack indisponível: {spreadsheet_id}")

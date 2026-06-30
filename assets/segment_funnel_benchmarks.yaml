@@ -1,0 +1,111 @@
+# Benchmarks de funil Inside Sales por segmento (Strategy Review col. W).
+# Engenharia Reversa: tetos de taxa [min, max], CPL/CAC de referência e fontes externas.
+#
+# Fontes (2025–2026):
+#   RD Station — Visitantes → Leads → Oportunidades → Vendas (funil por segmento BR)
+#   First Page Sage — Lead→MQL ~31%, MQL→SQL ~35%, SQL→Close ~37%; Industrial visit→lead ~1.5–2.2%
+#   HubSpot — CPL/CAC blended por indústria (USD)
+#   WordStream 2026 — Industrial & Commercial: CTR ~6.6%, CPL ~$75, CVR ~8.2%
+default:
+  label: "Inside Sales (geral)"
+  sql_sale: [0.08, 0.35]
+  mql_sql: [0.20, 0.55]
+  lead_mql: [0.12, 0.45]
+  click_lead: [0.015, 0.08]
+  impression_click: [0.01, 0.07]
+  lead_sale: [0.003, 0.06]
+  cpl_blended_usd: [80, 200]
+  cac_blended_usd: [200, 500]
+  cps_improvement_max_pct: 0.15
+  sources:
+    - "First Page Sage 2025 — funil B2B"
+    - "HubSpot CPL/CAC 2025"
+
+industrial_b2b:
+  label: "Industrial / B2B"
+  sql_sale: [0.10, 0.40]
+  mql_sql: [0.18, 0.50]
+  lead_mql: [0.10, 0.35]
+  click_lead: [0.01, 0.06]
+  impression_click: [0.015, 0.066]
+  lead_sale: [0.002, 0.04]
+  cpl_blended_usd: [400, 700]
+  cac_blended_usd: [450, 750]
+  cps_improvement_max_pct: 0.15
+  sources:
+    - "First Page Sage — Industrial visit→lead 1.5–2.2%"
+    - "HubSpot Manufacturing CPL ~$553 blended"
+    - "WordStream 2026 Industrial CTR 6.57%"
+
+servicos_profissionais:
+  label: "Serviços profissionais"
+  sql_sale: [0.08, 0.30]
+  mql_sql: [0.22, 0.55]
+  lead_mql: [0.15, 0.50]
+  click_lead: [0.02, 0.10]
+  impression_click: [0.02, 0.08]
+  lead_sale: [0.004, 0.07]
+  cpl_blended_usd: [150, 350]
+  cac_blended_usd: [250, 550]
+  cps_improvement_max_pct: 0.15
+
+quimica_industria:
+  label: "Química / Indústria"
+  # Alinhado FPS B2B industrial + WordStream Industrial & Commercial
+  sql_sale: [0.12, 0.45]
+  mql_sql: [0.20, 0.50]
+  lead_mql: [0.10, 0.38]
+  click_lead: [0.012, 0.07]
+  impression_click: [0.015, 0.066]
+  lead_sale: [0.003, 0.05]
+  cpl_blended_usd: [415, 650]
+  cac_blended_usd: [450, 700]
+  cps_improvement_max_pct: 0.15
+  sources:
+    - "First Page Sage 2025 — Lead→MQL ~31%, MQL→SQL ~35%"
+    - "HubSpot 2025 — Manufacturing CPL blended ~$553"
+    - "WordStream 2026 — Industrial CPL ~$75, CTR 6.57%"
+
+construcao_arquitetura:
+  label: "Construção / Arquitetura"
+  sql_sale: [0.06, 0.28]
+  mql_sql: [0.18, 0.48]
+  lead_mql: [0.12, 0.42]
+  click_lead: [0.015, 0.09]
+  impression_click: [0.015, 0.07]
+  lead_sale: [0.002, 0.05]
+  cpl_blended_usd: [212, 400]
+  cac_blended_usd: [250, 450]
+  cps_improvement_max_pct: 0.15
+  sources:
+    - "HubSpot 2025 — Construction CPL blended ~$281"
+
+climatizacao:
+  label: "Climatização / HVAC"
+  sql_sale: [0.10, 0.38]
+  mql_sql: [0.22, 0.52]
+  lead_mql: [0.14, 0.45]
+  click_lead: [0.018, 0.08]
+  impression_click: [0.018, 0.07]
+  lead_sale: [0.004, 0.06]
+  cps_improvement_max_pct: 0.15
+
+limpeza_facilities:
+  label: "Limpeza / Facilities"
+  sql_sale: [0.08, 0.32]
+  mql_sql: [0.25, 0.58]
+  lead_mql: [0.18, 0.50]
+  click_lead: [0.02, 0.10]
+  impression_click: [0.02, 0.08]
+  lead_sale: [0.005, 0.08]
+  cps_improvement_max_pct: 0.15
+
+elevadores_equipamentos:
+  label: "Elevadores / Equipamentos"
+  sql_sale: [0.10, 0.35]
+  mql_sql: [0.20, 0.50]
+  lead_mql: [0.10, 0.35]
+  click_lead: [0.01, 0.06]
+  impression_click: [0.01, 0.06]
+  lead_sale: [0.002, 0.04]
+  cps_improvement_max_pct: 0.15

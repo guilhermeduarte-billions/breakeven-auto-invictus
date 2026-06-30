@@ -21,10 +21,11 @@ Documento de referência consolidado após o piloto **Soma Soluções** (ordem 1
 | Série | Regra |
 |-------|-------|
 | **Investimento (mídia)** | **Todos** os meses do GP com linha 5 > 0 — inclui pré-funil (ex.: Mold Systems Jan–Mai/25 antes de MQL/SQL fechar) |
+| **Fee acumulado** | Com `lt_months` (SR col. H): **todos os meses do contrato** até o último mês fechado — inclusive meses só-fee antes da mídia (ex.: Jun–Nov/25 fee, Dez/25+ fee+mídia) |
 | **Funil + faturamento (bench)** | Meses com funil completo + receita > 0 — mediana de taxas e volumes acumulados do funil |
 | **Não truncar** | Pelo LT da Strategy Review (col. H) salvo pedido explícito |
 
-O config separa `source_months` (investimento) de `benchmark_months` (funil). `lt_period` = janela de investimento; `funnel_lt_period` = janela do bench.
+O config separa `source_months` (fee+mídia por mês do LT) de `benchmark_months` (funil). `lt_period` = janela do contrato (fee); `funnel_lt_period` = janela do bench. **Bug corrigido (jun/26):** filtro pós-`lt_months` usava comparação lexicográfica de rótulos (`"Fev/26" >= "Jan/26"` → falso) — usar `label_sort_key`.
 
 ### Funil 100% personalizado do Growth Pack
 
@@ -94,7 +95,7 @@ Ativar no config: `"funnel_has_lead_quali": true` (Soma). Sem essa flag, o gerad
 | **Receita projetada (cenários)** | Crescimento **composto a partir do último mês fechado** (`value *= 1 + growth`). **Proibido** piso no breakeven da competência no Mês 1 — isso dispara vendas de 18→195+ de forma irreal |
 | **Impressões projetadas (inside sales)** | **M1 cenários:** medianas de volume 3M (imp, cliques, leads, MQL, SQL, vendas) + taxas medianas; **M2+** cresce taxas (Premissas). **Referência separada:** Flow÷CPI mediano em `impression_traceability` — não alimenta col. G+. |
 | **Transparência impressões (v22+)** | Resumo Executivo: coluna Atual = **acum. funil**; coluna Mínimo = **M1 projetadas** (= Flow ÷ CPI mediano). Leitura estratégica + `impression_traceability` no config explicam o gap quando Flow ≠ mídia histórica. |
-| **Mídia projetada (análise GP)** | Quando `minimum_scenario.media` estiver no config, usar **investimento mês a mês da linha 5** (aba 6.0) — últimos 7 meses do GP como proxy da projeção. `monthly_media` (Flow) permanece só para **breakeven da competência** em Premissas F5 |
+| **Mídia projetada (análise GP)** | Quando `minimum_scenario.media` estiver no config, usar **investimento mês a mês da linha 5** (aba 6.0) — últimos 7 meses do GP como proxy da projeção. `monthly_media` (Flow) permanece só para **breakeven da competência** em Premissas **G5** |
 | **Avanço das taxas por cenário** | Sobre **último mês fechado (ex.: Jun/26)**, rampa linear em 7 meses: **Pessimista +3%**, **Realista +7%**, **Otimista +10%** (cap 95%). **Não** puxar taxa para bench × 0,96 — isso derruba CTR de ~12% para ~4% |
 | **Onde aplicam as taxas** | **Todo o documento:** abas Pessimista/Realista/Otimista; **Premissas + Breakeven 7M + Funil Completo** usam o funil completo (5 etapas) com taxas do **Realista (+7%)** — mesma métrica de melhoria, não taxa combinada única em Leads→Vendas |
 | **Aba Mídia V4** | À direita de Otimista. Rampa **linear** mídia último mês GP → Flow (SR) em 7M + funil **Realista +7%**; receita = funil forward × ticket. Células amarelas: linha 4 e taxas 17–25 |
@@ -145,7 +146,7 @@ Config opcional:
 |------|-------|---------|
 | **Funil atual → Bench interno** (Leads → Vendas) | ~**2,8%** | Mediana histórica de vendas/leads nos 6 meses do GP — **referência**, não premissa de projeção |
 | **Funil atual → Taxa atual** | ~**3,42%** | Mês fechado (Jun/2026): 40 vendas ÷ 1.170 leads |
-| **Premissas → Leads → Vendas** (linha 21, verde) | **3,42% no Mês 1** | **Calculada** = F17×F18×F19×F20 (produto das taxas operacionais) |
+| **Premissas → Leads → Vendas** (linha 21, verde) | **3,42% no Mês 1** | **Calculada** = G17×G18×G19×G20 (produto das taxas operacionais) |
 
 **Premissas editáveis (Soma / lead quali, v15):**
 
@@ -162,6 +163,18 @@ Config opcional:
 **Erro corrigido (v12/v13):** a projeção usava o produto das medianas do bench (~2,80%) fixo em todos os meses — ignorava que o cliente já converte **3,42%** hoje.
 
 **Regra:** Mês 1 de cada taxa operacional = **taxa do mês atual fechado** (ex.: Jun/2026); rampa gradual editável nas células amarelas. Linha 21 recalcula sozinha.
+
+### Faturamento alvo vs Breakeven mensal (v27 — jun/2026)
+
+| Linha Premissas | Nome | O que é | Fórmula |
+|-----------------|------|---------|---------|
+| **9** | Breakeven mensal | Meta **V4** (competência) | `(fee + mídia Flow) / margem` |
+| **14** | Faturamento alvo | Receita **do cliente** na curva | `ROUND(mídia÷CPS × taxas funil, 0) × ticket` — `prem_faturamento_alvo_formula()` |
+| **15** | Ticket médio | Editável (`B33`) | Curva G+ |
+
+**Não confundir:** linha 14 **não** usa fee. Cenários linha 6 = `'Premissas'!G14`; linha 37 = faturamento recalculado do funil; linha 38 = gap.
+
+**Erro corrigido (v27):** linha 14 usava `(fee+mídia)/margem` e, com GP, apontava mídia para linha 21 (taxa Leads→Vendas) em vez da linha 23 (investimento).
 
 **Erro corrigido (v18):** cenários Pessimista/Realista/Otimista iniciavam com **mediana do bench × 0,98** (~1,84% imp→clique) em vez da taxa **atual** (~2,14%). Projeção parte do que o cliente já faz hoje; bench serve só como referência e meta de longo prazo.
 
@@ -337,7 +350,7 @@ python src/integrations/upload_xlsx_to_google_sheet.py `
 | v6 | `#DIV/0!` — Premissas apontava linha 12 fixa | Linha total dinâmica em Dados Fonte; `IFERROR` em divisões |
 | v6 | `#REF!` — aba renomeada sem atualizar refs | `relabel_inside_sales_template.py` atualiza `'Breakeven 7M'` → `'Breakeven'` |
 | v8 | Projeção travada em 7 meses | Horizonte dinâmico até breakeven |
-| v9 | Conversão funil ~0,01% (impressões→vendas) | Linha 13 = Leads → Vendas (`Premissas F17`) |
+| v9 | Conversão funil ~0,01% (impressões→vendas) | Linha 13 = Leads → Vendas (`Premissas G17`) |
 | v10 | Vendas → Vendas no funil integrado | Funil simplificado; linhas e-commerce vazias |
 | **v11** | SQLs/SQLs e Vendas/Vendas em Dados Fonte | Bench 6 colunas; taxas reais; Premissas inside sales |
 | **v13** | Premissas Leads→Vendas fixo no bench (~2,8%) vs atual (~3,42%) | `lead_to_sale_rates`: Mês 1 = atual, rampa editável |
@@ -430,7 +443,7 @@ python src/integrations/build_growthpack_inside_sales_config.py `
 | Baseline M1 | B28:B32 | Taxas iniciais da projeção (editável) |
 | **Teto realista por etapa** | **C28:C32** | **Teto de saturação por etapa (v26)** — taxa não passa daqui |
 
-**Cascata automática:** abas Pessimista, Realista, Otimista, Mídia V4 (linhas 17–25), curva mensal Premissas (F14+) e Breakeven 7M (taxas 15–19).
+**Cascata automática:** abas Pessimista, Realista, Otimista, Mídia V4 (linhas 17–25), curva mensal Premissas (**G14+**; rótulos em **F**) e Breakeven 7M (taxas 15–19).
 
 **Fórmula M2+ (v26 — saturação):** `=MIN(Premissas!$C$linha_teto, taxa_anterior*(1+Premissas!$col$linha_avanço))` — Mídia V4 usa col. C (Realista). O teto por etapa (C28:C32) substitui o cap único de 95% e impede que as taxas componham ao infinito por 54 meses (antes: Realista estourava a 21 mil vendas/mês). Ativa quando o config tem `stage_rate_ceilings`.
 

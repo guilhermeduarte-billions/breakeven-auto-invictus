@@ -6,32 +6,15 @@ import argparse
 import json
 from pathlib import Path
 
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
 from breakeven_naming import breakeven_name_from_config
+from google_credentials import load_credentials
+from repair_resumo_chart import repair_resumo_chart
 
-PROJECT = Path(__file__).resolve().parents[2]
-CRED_PATH = PROJECT.parent / "assessor-pessoal" / "mcp" / "credentials" / "google_sheets_token.json"
 GOOGLE_SHEET_MIME = "application/vnd.google-apps.spreadsheet"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
-
-def load_credentials() -> Credentials:
-    info = json.loads(CRED_PATH.read_text(encoding="utf-8"))
-    creds = Credentials(
-        token=info.get("token"),
-        refresh_token=info.get("refresh_token"),
-        token_uri=info.get("token_uri", "https://oauth2.googleapis.com/token"),
-        client_id=info.get("client_id"),
-        client_secret=info.get("client_secret"),
-        scopes=list(info.get("scopes") or []),
-    )
-    if creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-    return creds
 
 
 def main() -> None:
@@ -48,12 +31,19 @@ def main() -> None:
         "--replace-id",
         help="ID de planilha existente no Drive — substitui o conteúdo (mesmo link)",
     )
+    parser.add_argument(
+        "--skip-chart-repair",
+        action="store_true",
+        help="Não recria o gráfico do Resumo via Sheets API após upload",
+    )
     args = parser.parse_args()
 
+    config = None
+    if args.config:
+        config = json.loads(args.config.read_text(encoding="utf-8"))
     if args.name:
         sheet_name = args.name
-    elif args.config:
-        config = json.loads(args.config.read_text(encoding="utf-8"))
+    elif config:
         sheet_name = breakeven_name_from_config(config)
     else:
         parser.error("Informe --name ou --config para definir o título da planilha.")
@@ -81,6 +71,11 @@ def main() -> None:
             body={"type": "anyone", "role": "reader"},
             fields="id",
         ).execute()
+
+    if not args.skip_chart_repair and config:
+        months = int(config.get("projection_month_count") or 0)
+        if months > 0:
+            repair_resumo_chart(created["id"], months)
 
     print(json.dumps(created, ensure_ascii=False, indent=2))
 

@@ -21,6 +21,7 @@ from growthpack_sheets_reader import (
     find_acompanhamento_mensal_sheet,
     load_google_credentials,
     open_growthpack_worksheet,
+    open_growthpack_worksheet_by_id,
 )
 
 from breakeven_projection import (
@@ -1055,6 +1056,211 @@ GP_PROFILES: dict[str, dict[str, Any]] = {
             "(até Mai/24 no GP). Meses recentes sem fechamento CRM → modo operacional + ticket inferido."
         ),
     },
+    "dpv": {
+        "sheet": "5.3 Acompanhamento Mensal",
+        "date_mode": "datetime_row",
+        "rows": {
+            "date": 2,
+            "media": 9,
+            "impressions": 31,
+            "clicks": 33,
+            "leads": 35,
+            "mqls": 36,
+            "sqls": 38,
+            "sales": 39,
+            "revenue": 40,
+        },
+        "media_row": 9,
+        "revenue_row": 40,
+        "ticket_row": 30,
+        "baseline_mode": "operational",
+        "exclude_reference_month": True,
+        "funnel_mapping": (
+            "GP Monetização DPV — 5.3 Acompanhamento Mensal. "
+            "Investimento L9, Ticket L30, Impressões L31, Cliques L33, Leads L35, "
+            "MQL manual L36, Conexões L37 (fora do funil 6 etapas), SQL L38, Vendas L39, Faturamento L40"
+        ),
+        "funnel_note": (
+            "GP 3.0 Monetização DPV — funil manual V4 (Nov/25–Jun/26). "
+            "Jan–Mar/26 com vendas; Abr–Jun/26 parcial ou zerado."
+        ),
+    },
+    "gp50": {
+        "sheet": "auto",
+        "date_mode": "year_month_text",
+        "rows": {
+            "year": 1,
+            "month_name": 4,
+            "media": 9,
+            "impressions": 29,
+            "clicks": 31,
+            "leads": 32,
+            "mqls": 33,
+            "sqls": 34,
+            "sales": 35,
+            "revenue": 36,
+        },
+        "media_row": 9,
+        "revenue_row": 36,
+        "baseline_mode": "operational",
+        "normalize_manual_funnel": True,
+        "funnel_mapping": (
+            "GP 5.0 — Investimento L9, Impressões L29, Cliques L31, Leads L32, "
+            "MQL L33, SQL L34, Vendas L35, Faturamento L36"
+        ),
+        "funnel_note": "GP 5.0 Acompanhamento Mensal (year+month text) — ex. Gigaclima",
+    },
+    "gp50_conn": {
+        "sheet": "auto",
+        "date_mode": "datetime_row",
+        "rows": {
+            "date": 2,
+            "media": 9,
+            "impressions": 29,
+            "clicks": 31,
+            "leads": 32,
+            "mqls": 33,
+            "sqls": 35,
+            "sales": 36,
+            "revenue": 37,
+        },
+        "media_row": 9,
+        "revenue_row": 37,
+        "baseline_mode": "operational",
+        "normalize_manual_funnel": True,
+        "funnel_mapping": (
+            "GP 5.0 + Conexão — Investimento L9, Impressões L29, Cliques L31, Leads L32, "
+            "MQL L33, Conexão L34 (fora), SQL L35, Vendas L36, Faturamento L37"
+        ),
+        "funnel_note": "GP 5.0 com etapa Conexão manual — ex. Studio Hoffman, RPS, Couselo",
+    },
+    "gp50_gtxq": {
+        "sheet": "auto",
+        "date_mode": "datetime_row",
+        "rows": {
+            "date": 2,
+            "media": 9,
+            "impressions": 30,
+            "clicks": 32,
+            "leads": 33,
+            "mqls": 34,
+            "sqls": 36,
+            "sales": 37,
+            "revenue": 38,
+        },
+        "media_row": 9,
+        "revenue_row": 38,
+        "baseline_mode": "operational",
+        "normalize_manual_funnel": True,
+        "funnel_mapping": (
+            "GP 5.0 Getex — Impressões L30, Cliques L32, Leads L33, MQL L34, "
+            "Conexão L35 (fora), SQL L36, Vendas L37, Faturamento L38"
+        ),
+        "funnel_note": "GP 5.0 Getex Química — layout deslocado (Sessões L31)",
+    },
+    "gp_acomp": {
+        "sheet": "auto",
+        "date_mode": "datetime_row",
+        "rows": {
+            "date": 2,
+            "media": 9,
+            "impressions": 31,
+            "clicks": 33,
+            "leads": 34,
+            "mqls": 35,
+            "sqls": 37,
+            "sales": 38,
+            "revenue": 39,
+        },
+        "media_row": 9,
+        "revenue_row": 39,
+        "baseline_mode": "operational",
+        "normalize_manual_funnel": True,
+        "funnel_mapping": (
+            "Acompanhamento Mensal — Impressões L31, Cliques L33, Leads L34, MQL L35, "
+            "Conexões L36 (fora), SQL L37, Vendas L38, Faturamento L39"
+        ),
+        "funnel_note": "GP Acompanhamento Mensal (sem versão) — ex. Nuveto, Aya Cleaning",
+    },
+    "destra": {
+        "sheet": "auto",
+        "date_mode": "datetime_row",
+        "rows": {
+            "date": 2,
+            "media": 9,
+            "impressions": 15,
+            "clicks": 17,
+            "leads": 18,
+            "mqls": 19,
+            "sqls": 21,
+            "sales": 23,
+            "revenue": 24,
+        },
+        "media_row": 9,
+        "revenue_row": 24,
+        "ticket_row": 14,
+        "normalize_manual_funnel": True,
+        "funnel_mapping": (
+            "Destra — Impressões L15, Cliques L17, Leads L18, MQL L19, Conexões L20 (fora), "
+            "SQL L21, Vendas L23, Faturamento L24"
+        ),
+        "funnel_note": "GP Acompanhamento Mensal Destra — funil compacto L14–L24",
+    },
+    "getex": {
+        "sheet": "auto",
+        "date_mode": "datetime_row",
+        "rows": {
+            "date": 2,
+            "media": 9,
+            "impressions": 31,
+            "clicks": 33,
+            "leads": 35,
+            "mqls": 36,
+            "sqls": 38,
+            "sales": 39,
+            "revenue": 40,
+        },
+        "media_row": 9,
+        "revenue_row": 40,
+        "ticket_row": 30,
+        "baseline_mode": "operational",
+        "exclude_reference_month": False,
+        "normalize_manual_funnel": True,
+        "operational_required": ("media", "impressions", "clicks", "leads"),
+        "funnel_mapping": (
+            "Getex 5.3 — merge Domisanitário + Lavanderia Branca. "
+            "Investimento L9, Impressões L31, Cliques L33, Leads L35, "
+            "MQL L36, Conexões L37 (fora), SQL L38, Vendas L39, Faturamento L40"
+        ),
+        "funnel_note": (
+            "Getex Química — dois GPs (SR col N) somados por mês calendário desde Mai/26. "
+            "MQL/SQL/vendas ainda zerados; baseline operacional no topo do funil."
+        ),
+    },
+    "eeaa": {
+        "sheet": "auto",
+        "date_mode": "datetime_row",
+        "rows": {
+            "date": 2,
+            "media": 10,
+            "impressions": 31,
+            "clicks": 33,
+            "leads": 35,
+            "mqls": 35,
+            "sqls": 35,
+            "sales": 39,
+            "revenue": 40,
+        },
+        "media_row": 10,
+        "revenue_row": 40,
+        "baseline_mode": "operational",
+        "normalize_manual_funnel": True,
+        "funnel_mapping": (
+            "Emaster 5.3 — Investimento L10, Impressões L31, Cliques L33, Leads L35 "
+            "(MQL/SQL pass-through), Vendas L39, Faturamento L40"
+        ),
+        "funnel_note": "GP 5.3 Emaster Elevadores — funil topo sem MQL/SQL separados no histórico",
+    },
 }
 
 
@@ -1160,6 +1366,18 @@ def stage_ceilings_from_history(
             ceiling = STAGE_RATE_CEILINGS_FALLBACK.get(key, MAX_CONVERSION_RATE)
         ceilings[key] = round(min(MAX_CONVERSION_RATE, ceiling), 6)
     return ceilings
+
+
+def ticket_ceiling_from_history(
+    ticket_samples: list[float],
+    baseline_ticket: float,
+    headroom: float = STAGE_CEILING_HEADROOM,
+) -> float:
+    """Teto ticket = max(mediana 3M, baseline M1) × folga — mesmo racional das taxas."""
+    base = max(median(ticket_samples) if ticket_samples else 0.0, baseline_ticket)
+    if base > 0:
+        return round(base * headroom, 2)
+    return round(baseline_ticket * headroom, 2) if baseline_ticket else 0.0
 
 
 def gradual(start: float, end: float, months: int = 7) -> list[float]:
@@ -1384,6 +1602,78 @@ def read_investment_months(ws, profile: dict[str, Any]) -> list[dict[str, Any]]:
     return months
 
 
+MERGE_SUM_FIELDS = (
+    "media",
+    "impressions",
+    "clicks",
+    "leads",
+    "mqls",
+    "sqls",
+    "sales",
+    "revenue",
+)
+
+
+def merge_month_series(*series: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Soma volumes de funil/mídia por label (ex.: dois Growth Packs no mesmo mês)."""
+    by_label: dict[str, dict[str, Any]] = {}
+    for months in series:
+        for month in months:
+            label = month["label"]
+            if label not in by_label:
+                by_label[label] = dict(month)
+                continue
+            merged = by_label[label]
+            for key in MERGE_SUM_FIELDS:
+                merged[key] = float(merged.get(key) or 0) + float(month.get(key) or 0)
+    return sorted(by_label.values(), key=lambda item: label_sort_key(item["label"]))
+
+
+def growthpack_merge_links(manifest: dict[str, Any]) -> list[str]:
+    """Links adicionais de GP a somar ao primário (manifest growthpack_updated_link)."""
+    primary_id = extract_spreadsheet_id(manifest.get("growthpack_updated_link"))
+    seen = {primary_id} if primary_id else set()
+    links: list[str] = []
+    for key in ("growthpack_merge_links", "growthpack_lavanderia_link"):
+        raw = manifest.get(key)
+        items = raw if isinstance(raw, list) else [raw] if raw else []
+        for link in items:
+            if not link or not str(link).strip():
+                continue
+            link_str = str(link).strip()
+            doc_id = extract_spreadsheet_id(link_str)
+            if not doc_id or doc_id in seen:
+                continue
+            seen.add(doc_id)
+            links.append(link_str)
+    return links
+
+
+def read_growthpack_month_bundle(
+    link: str,
+    profile: dict[str, Any],
+    *,
+    gp_source: str = "online",
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Funil, operacional e investimento de um GP (link Drive/Sheets)."""
+    spreadsheet_id = extract_spreadsheet_id(link)
+    if not spreadsheet_id:
+        raise ValueError(f"Link GP inválido: {link!r}")
+    creds = load_google_credentials()
+    sheet_name = profile.get("sheet") or "6.0 Acompanhamento Mensal"
+    if sheet_name == "auto":
+        sheet_name = find_acompanhamento_mensal_sheet(creds, spreadsheet_id)
+    ws, _ = open_growthpack_worksheet_by_id(spreadsheet_id, sheet_name, source=gp_source)
+    funnel = read_funnel_months(ws, profile)
+    operational = (
+        read_operational_funnel_months(ws, profile)
+        if profile.get("baseline_mode") == "operational"
+        else []
+    )
+    investment = read_investment_months(ws, profile)
+    return funnel, operational, investment
+
+
 def label_sort_key(label: str) -> tuple[int, int]:
     """Ordena rótulos Mmm/YY (ex.: Jan/26)."""
     month_part, year_part = label.split("/")
@@ -1396,6 +1686,116 @@ def label_sort_key(label: str) -> tuple[int, int]:
 def filter_months_from(months: list[dict[str, Any]], from_label: str) -> list[dict[str, Any]]:
     cutoff = label_sort_key(from_label)
     return [month for month in months if label_sort_key(month["label"]) >= cutoff]
+
+
+def parse_label_parts(label: str) -> tuple[int, int]:
+    month_part, year_part = label.split("/")
+    year = 2000 + int(year_part) if len(year_part) == 2 else int(year_part)
+    month_rev = {abbr.lower(): num for num, abbr in MONTH_PT.items()}
+    month_num = month_rev.get(month_part.lower()[:3], 0)
+    return year, month_num
+
+
+def subtract_months(year: int, month: int, count: int) -> tuple[int, int]:
+    total = year * 12 + (month - 1) - count
+    return total // 12, total % 12 + 1
+
+
+def last_closed_month_label(reference: date, exclude_reference_month: bool) -> str:
+    if exclude_reference_month:
+        if reference.month == 1:
+            return label_from_year_month(reference.year - 1, 12)
+        return label_from_year_month(reference.year, reference.month - 1)
+    return label_from_year_month(reference.year, reference.month)
+
+
+def labels_in_range(start_label: str, end_label: str) -> list[str]:
+    sy, sm = parse_label_parts(start_label)
+    ey, em = parse_label_parts(end_label)
+    labels: list[str] = []
+    y, m = sy, sm
+    while (y, m) <= (ey, em):
+        labels.append(label_from_year_month(y, m))
+        if m == 12:
+            y, m = y + 1, 1
+        else:
+            m += 1
+    return labels
+
+
+def empty_month_item(label: str) -> dict[str, Any]:
+    return {
+        "label": label,
+        "media": 0.0,
+        "impressions": 0.0,
+        "clicks": 0.0,
+        "leads": 0.0,
+        "mqls": 0.0,
+        "sqls": 0.0,
+        "sales": 0.0,
+        "revenue": 0.0,
+    }
+
+
+def read_all_gp_months(ws, profile: dict[str, Any]) -> list[dict[str, Any]]:
+    months: list[dict[str, Any]] = []
+    for col in range(2, ws.max_column + 1):
+        item = parse_month_item(ws, profile, col)
+        if item:
+            months.append(item)
+    return months
+
+
+def resolve_funnel_from_label(manifest: dict[str, Any], cli_from_label: str = "") -> str:
+    """Corte de funil/projeção — não altera janela LT/fee (col. H SR)."""
+    if cli_from_label:
+        return cli_from_label.strip()
+    for key in ("growthpack_funnel_from_label", "growthpack_from_label"):
+        raw = str(manifest.get(key) or "").strip()
+        if raw:
+            return raw
+    return ""
+
+
+def read_merged_gp_months_by_label(
+    manifest: dict[str, Any],
+    profile: dict[str, Any],
+    primary_ws,
+    *,
+    gp_source: str = "online",
+) -> dict[str, dict[str, Any]]:
+    """Todos os meses do GP primário + links de merge, indexados por label."""
+    series: list[list[dict[str, Any]]] = [read_all_gp_months(primary_ws, profile)]
+    sheet_name = profile.get("sheet") or "6.0 Acompanhamento Mensal"
+    creds = load_google_credentials()
+    for link in growthpack_merge_links(manifest):
+        spreadsheet_id = extract_spreadsheet_id(link)
+        if not spreadsheet_id:
+            continue
+        resolved_sheet = sheet_name
+        if resolved_sheet == "auto":
+            resolved_sheet = find_acompanhamento_mensal_sheet(creds, spreadsheet_id)
+        ws, _ = open_growthpack_worksheet_by_id(
+            spreadsheet_id, resolved_sheet, source=gp_source
+        )
+        series.append(read_all_gp_months(ws, profile))
+    return {m["label"]: m for m in merge_month_series(*series)}
+
+
+def build_contract_months(
+    *,
+    gp_by_label: dict[str, dict[str, Any]],
+    profile: dict[str, Any],
+    lt_months: int,
+    reference_date: date,
+) -> list[dict[str, Any]]:
+    """Janela LT (col. H SR): N meses de fee até o último mês fechado; mídia/funil do GP quando existir."""
+    end_label = last_closed_month_label(reference_date, bool(profile.get("exclude_reference_month")))
+    end_y, end_m = parse_label_parts(end_label)
+    start_y, start_m = subtract_months(end_y, end_m, lt_months - 1)
+    start_label = label_from_year_month(start_y, start_m)
+    contract_labels = labels_in_range(start_label, end_label)
+    return [gp_by_label.get(label) or empty_month_item(label) for label in contract_labels]
 
 
 def _sheet_cell(values: list[list[Any]], row: int, col: int) -> Any:
@@ -1522,6 +1922,7 @@ def build_config(
 ) -> Path:
     profile = GP_PROFILES[profile_name]
     manifest = json.loads((project_folder / "source" / "manifest-entry.json").read_text(encoding="utf-8"))
+    funnel_from_label = resolve_funnel_from_label(manifest, from_label)
     sheet_name = resolve_growthpack_sheet_name(project_folder, profile)
     ws, gp_source_used = open_growthpack_worksheet(
         project_folder, sheet_name, source=gp_source
@@ -1537,6 +1938,22 @@ def build_config(
         if profile.get("baseline_mode") == "operational"
         else []
     )
+
+    extra_links = growthpack_merge_links(manifest)
+    if extra_links:
+        merge_funnels: list[list[dict[str, Any]]] = [funnel_months]
+        merge_ops: list[list[dict[str, Any]]] = [operational_months_all]
+        merge_invest: list[list[dict[str, Any]]] = []
+        for link in extra_links:
+            f2, o2, i2 = read_growthpack_month_bundle(link, profile, gp_source=gp_source)
+            merge_funnels.append(f2)
+            merge_ops.append(o2)
+            merge_invest.append(i2)
+        funnel_months = merge_month_series(*merge_funnels)
+        operational_months_all = merge_month_series(*merge_ops)
+        investment_months = merge_month_series(read_investment_months(ws, profile), *merge_invest)
+    else:
+        investment_months = read_investment_months(ws, profile)
     overlay_cfg = profile.get("secondary_overlay")
     overlay_data: dict[str, dict[str, float]] = {}
     if overlay_cfg:
@@ -1546,7 +1963,6 @@ def build_config(
     if not funnel_months and operational_months_all:
         funnel_months = operational_months_all
 
-    investment_months = read_investment_months(ws, profile)
     if overlay_cfg:
         investment_months = apply_secondary_overlay(investment_months, overlay_data)
     if not investment_months:
@@ -1584,15 +2000,15 @@ def build_config(
                 if extra is not None:
                     funnel_months = funnel_months + [extra]
 
-    if from_label:
-        funnel_months = filter_months_from(funnel_months, from_label)
-        investment_months = filter_months_from(investment_months, from_label)
+    if funnel_from_label:
+        funnel_months = filter_months_from(funnel_months, funnel_from_label)
+        investment_months = filter_months_from(investment_months, funnel_from_label)
         if not investment_months:
-            raise ValueError(f"Nenhum mês após {from_label} em {sheet_name!r}.")
+            raise ValueError(f"Nenhum mês após {funnel_from_label} em {sheet_name!r}.")
 
     operational_months = (
-        filter_months_from(operational_months_all, from_label)
-        if profile.get("baseline_mode") == "operational" and from_label
+        filter_months_from(operational_months_all, funnel_from_label)
+        if profile.get("baseline_mode") == "operational" and funnel_from_label
         else operational_months_all
         if profile.get("baseline_mode") == "operational"
         else funnel_months
@@ -1601,9 +2017,28 @@ def build_config(
     if lt_months > 0:
         funnel_months = funnel_months[-lt_months:]
         first_label = funnel_months[0]["label"]
-        investment_months = [m for m in investment_months if m["label"] >= first_label] or funnel_months
+        investment_months = [
+            m for m in investment_months
+            if label_sort_key(m["label"]) >= label_sort_key(first_label)
+        ] or funnel_months
         if operational_months:
             operational_months = filter_months_from(operational_months, first_label)
+
+    ref = reference_date or date.today()
+    contract_months: list[dict[str, Any]] | None = None
+    if lt_months > 0:
+        gp_by_label = (
+            read_merged_gp_months_by_label(manifest, profile, ws, gp_source=gp_source)
+            if extra_links
+            else {m["label"]: m for m in read_all_gp_months(ws, profile)}
+        )
+        contract_months = build_contract_months(
+            gp_by_label=gp_by_label,
+            profile=profile,
+            lt_months=lt_months,
+            reference_date=ref,
+        )
+        investment_months = [m for m in contract_months if m["media"] > 0] or investment_months
 
     months = funnel_months
     current = months[-1]
@@ -1644,9 +2079,12 @@ def build_config(
 
     current_cps = div(current["media"], current["impressions"])
     min_cps = max(MIN_COST_PER_IMPRESSION, current_cps * 0.85)
-    accumulated_revenue = sum(m["revenue"] for m in investment_months)
-    accumulated_media = sum(m["media"] for m in investment_months)
-    ref = reference_date or date.today()
+    accumulated_revenue = sum(
+        m["revenue"] for m in (contract_months or investment_months)
+    )
+    accumulated_media = sum(
+        m["media"] for m in (contract_months or investment_months)
+    )
     proj_months = projection_month_count(ref, end_year=PROJECTION_END_YEAR)
     gp_projection_months = gp_projection_trail(funnel_months, min(7, proj_months))
     media_samples = [m["media"] for m in funnel_months if m["media"] > 0]
@@ -1778,6 +2216,12 @@ def build_config(
     for _rk in _passthrough_rate_keys:
         # pass-through → 1.0; amplificação orgânica → baseline (multiplicador fixo)
         stage_ceilings[_rk] = baseline_rates[_rk]
+    ticket_baseline_samples = [
+        div(month["revenue"], month["sales"])
+        for month in projection_baseline_months
+        if month.get("sales", 0) > 0 and month.get("revenue", 0) > 0
+    ]
+    ticket_ceiling = ticket_ceiling_from_history(ticket_baseline_samples, ticket_monthly)
     sales_baseline_months = [
         month for month in rate_months_pool if month.get("sales", 0) > 0
     ][-PROJECTION_BASELINE_MONTHS:]
@@ -1879,7 +2323,7 @@ def build_config(
 
     source_months = [
         [m["label"], monthly_fee, m["media"], m["impressions"], m["sqls"], m["sales"], m["revenue"]]
-        for m in investment_months
+        for m in (contract_months or investment_months)
     ]
     benchmark_months = [
         [
@@ -2054,9 +2498,14 @@ def build_config(
         "projection_volume_mode": "baseline_median_volumes",
         "impression_traceability": impression_traceability,
         "current_period": f"{current['label']} fechado",
-        "lt_period": f"{investment_months[0]['label']} a {investment_months[-1]['label']}",
+        "lt_period": (
+            f"{contract_months[0]['label']} a {contract_months[-1]['label']}"
+            if contract_months
+            else f"{investment_months[0]['label']} a {investment_months[-1]['label']}"
+        ),
         "funnel_lt_period": f"{funnel_months[0]['label']} a {funnel_months[-1]['label']}",
-        "investment_months_count": len(investment_months),
+        "investment_months_count": len(contract_months) if contract_months else len(investment_months),
+        "media_months_count": len(investment_months),
         "funnel_months_count": len(funnel_months),
         "margin": margin,
         "monthly_fee": monthly_fee,
@@ -2064,11 +2513,15 @@ def build_config(
         "ticket_monthly": round(ticket_monthly, 2),
         "gp_billing_ticket_median": round(gp_billing_ticket_median, 2),
         "projection_ticket": round(projection_ticket, 2),
+        "ticket_ceiling": ticket_ceiling,
+        "ticket_monthly_growth": 0.005,
+        "ticket_ceiling_basis": f"max(mediana últimos 3M, baseline M1) × {STAGE_CEILING_HEADROOM:g}",
         "baseline_funnel_rates": {key: round(value, 8) for key, value in baseline_rates.items()},
         "funnel_rate_baseline": "median_last_3",
         "funnel_rate_baseline_label": baseline_window_label,
         "funnel_rate_baseline_months": len(projection_baseline_months),
-        "contract_from_label": from_label or None,
+        "funnel_from_label": funnel_from_label or None,
+        "contract_from_label": funnel_from_label or None,
         "operational_months_count": len(operational_months) if operational_months else None,
         "last_month_funnel_label": current["label"],
         "source_mapping": {
@@ -2133,8 +2586,15 @@ def build_config(
             "seasonal": seasonal or None,
             "diagnosis": [
                 *(
-                    [f"Histórico contado a partir de {from_label} (início operacional do contrato)."]
-                    if from_label
+                    [
+                        f"Funil/projeção a partir de {funnel_from_label} "
+                        f"(reset operacional); acumulado LT/fee usa col. H SR ({lt_months} meses)."
+                    ]
+                    if funnel_from_label and lt_months > 0
+                    else [
+                        f"Funil/projeção a partir de {funnel_from_label} (início operacional do contrato)."
+                    ]
+                    if funnel_from_label
                     else []
                 ),
                 f"Investimento GP: {len(investment_months)} meses ({investment_months[0]['label']}–{investment_months[-1]['label']}).",
@@ -2280,6 +2740,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    manifest_path = args.project_folder / "source" / "manifest-entry.json"
+    manifest_lt = 0
+    if manifest_path.exists():
+        manifest_lt = int(json.loads(manifest_path.read_text(encoding="utf-8")).get("lt_months", 0) or 0)
+    lt_months = args.lt_months or manifest_lt
+
     ref_date = (
         datetime.strptime(args.reference_date, "%Y-%m-%d").date()
         if args.reference_date
@@ -2293,7 +2759,7 @@ def main() -> None:
     out = build_config(
         project_folder=args.project_folder,
         profile_name=args.profile,
-        lt_months=args.lt_months,
+        lt_months=lt_months,
         seasonal_context=seasonal,
         output=args.output,
         reference_date=ref_date,

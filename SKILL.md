@@ -15,6 +15,12 @@ Skill consolidada: **upstream** (`vendor/autobreakeven/breakeven-projetos/SKILL.
 - **Aba Breakeven unificada v16+:** inside sales + lead quali **ou** e-commerce (`breakeven_unified_sheet.py`).
 - **Contexto sazonal:** coluna **P** da Strategy Review (*Contexto do projeto — Datas sazonais*) → `context.seasonal` + Leitura estratégica no Resumo. **Conferir o cabeçalho da SR** — colunas já mudaram (ver `_context/decisions.md` 2026-06-24). Layout atual: H=LT · I=Fee · J=Mídia · K=Margem · L=MRR · M=Break-even antigo · N=GrowthPack · O=Retrospectiva · P=Sazonal. **MRR (L) vazio → sem recorrência; LT (H) nunca multiplica ticket.**
 - **Cabeçalhos de cenário:** meses calendário (`Jul/26`), não `Mês 1` — regra dia **15/16** (ver abaixo).
+- **Aba Premissas (layout v17+):** **A–D** painel esquerdo (cenário atual, evolução funil, baseline/tetos) · **E** gap visual · **F** rótulos · **G+** premissas futuras + curva mensal. Refs dinâmicas via `prem_future_cell()` / `PREM_VALUE_COL` em `generate_breakeven_helpers.py`.
+    - **Linha 9 (Breakeven mensal V4):** `(fee + mídia Flow) / margem` — quanto o cliente precisa faturar para a V4 empatar na competência.
+    - **Linha 14 (Faturamento alvo):** `prem_faturamento_alvo_formula()` — **receita do cliente** = `ticket × vendas`, funil forward (`mídia curva ÷ CPS mediano × taxas G16–G20`). **Não inclui fee.** Célula calculada (verde). Mídia editável na linha **23** (IS).
+    - **Linha 15:** ticket editável na curva (`B33` baseline).
+- **Aba Engenharia Reversa (IS v18+):** `src/integrations/engenharia_reversa_sheet.py` — layout A–F contíguo: (1) Resumo financeiro + conclusão · (2) Volumes do funil BE · (3) Taxas/alavancas com To be (≤100% ou «Inviável (>100%)») · (4) Orçamento mídia (impressões entregáveis vs necessárias). Motor mensal oculto linha 48+. Benchmarks SR col. W em `assets/segment_funnel_benchmarks.yaml`.
+- **Ticket médio (inside sales):** baseline editável **B33**, teto **C33** (mesmo par das taxas B/C28–32); curva calculada linha **15** col **G+** — M1 `=B33`, M2+ linear +0,5%/mês com `MIN(C33, …)`. Builder: `ticket_ceiling_from_history()` + `ticket_monthly_growth: 0.005` em `build_growthpack_inside_sales_config.py`.
 
 ## Cabeçalhos mensais (Pessimista / Realista / Otimista)
 
@@ -77,3 +83,13 @@ python src/integrations/upload_xlsx_to_google_sheet.py projects/<slug>/spreadshe
 
 - Link Google Sheets (público leitor)
 - Atualizar `projects/<slug>/status.md`, `qa.json`, `_context/status.md`
+
+## OAuth Google (Brain / Colli & Co)
+
+Scripts usam `src/integrations/google_credentials.py`:
+
+1. `Brain/credentials/google_drive_token.json` (Brain Ingest — preferencial)
+2. Env `BREAKEVEN_GOOGLE_TOKEN` / `GOOGLE_DRIVE_TOKEN` (override)
+3. Legacy `../assessor-pessoal/mcp/credentials/google_sheets_token.json` (fallback upstream)
+
+Planilha Strategy Review Billions: **`strategy_review_config.py`** → aba **OFICIAL**, ID `1XURJFGB-We9Y3Uv-nbtJKn11mXqQtJ_btqujJ0NJPPc`.

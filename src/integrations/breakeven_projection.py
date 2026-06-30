@@ -158,7 +158,7 @@ def compute_financial_projections(
         ticket = (
             ticket_series[idx]
             if ticket_series and idx < len(ticket_series)
-            else current_ticket * (1.01**idx)
+            else current_ticket
         )
         previous_monthly = rows[idx - 1]["monthly_result"] if idx > 0 else None
         media = effective_media_for_month(

@@ -18,8 +18,9 @@ TATICO = PROJECT.parent / "tatico-gerencial" / "src" / "sistema-invictus"
 sys.path.insert(0, str(MONITOR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-SHEET_ID = "1MrUklD9tulNHsxWmAh3fcUUBlBdY-IHzSUuEPAz32YQ"
-SHEET_TAB = "Start Strategy Review"
+from google_credentials import load_credentials
+from strategy_review_config import SHEET_ID, SHEET_TAB, SHEET_URL
+
 OUT_DIR = PROJECT / "assets"
 
 COORD_DOC_IDS = {
@@ -38,7 +39,6 @@ FLOW_COLS = [
     "paid_traffic_growthpack_updated_link",
 ]
 CLIENT_JSON = TATICO / "prisma" / "data" / "clientExecutar.json"
-CRED_PATH = PROJECT.parent / "assessor-pessoal" / "mcp" / "credentials" / "google_sheets_token.json"
 
 
 def load_env() -> None:
@@ -216,25 +216,12 @@ def lookup(name_idx: dict[str, dict], project: str) -> dict | None:
 
 
 def read_sheet_projects() -> list[dict]:
-    from google.auth.transport.requests import Request
-    from google.oauth2.credentials import Credentials
-    from googleapiclient.discovery import build
     import openpyxl
+    from googleapiclient.discovery import build
 
     from strategy_review_fields import parse_lt_months, parse_mrr_months
 
-    info = json.loads(CRED_PATH.read_text(encoding="utf-8"))
-    creds = Credentials(
-        token=info.get("token"),
-        refresh_token=info.get("refresh_token"),
-        token_uri=info.get("token_uri", "https://oauth2.googleapis.com/token"),
-        client_id=info.get("client_id"),
-        client_secret=info.get("client_secret"),
-        scopes=list(info.get("scopes") or []),
-    )
-    if creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-
+    creds = load_credentials()
     drive = build("drive", "v3", credentials=creds)
     xlsx = drive.files().export(
         fileId=SHEET_ID,
@@ -322,7 +309,7 @@ def main() -> None:
     manifest = {
         "sheet_id": SHEET_ID,
         "sheet_tab": SHEET_TAB,
-        "sheet_url": f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/edit#gid=226918461",
+        "sheet_url": SHEET_URL,
         "generated_at": today,
         "source": "Flow Cockpit + Strategy Review col B/H/L",
         "project_count": len(projects),

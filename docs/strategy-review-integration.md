@@ -4,9 +4,9 @@
 
 | Campo | Valor |
 |-------|--------|
-| URL | https://docs.google.com/spreadsheets/d/1MrUklD9tulNHsxWmAh3fcUUBlBdY-IHzSUuEPAz32YQ/edit#gid=226918461 |
-| Aba | **Start Strategy Review** |
-| Projetos | 74 (coluna **B**, ordem de prioridade HS) |
+| URL | https://docs.google.com/spreadsheets/d/1XURJFGB-We9Y3Uv-nbtJKn11mXqQtJ_btqujJ0NJPPc/edit#gid=891648798 |
+| Aba | **OFICIAL** ([Billions] Strategy Review) |
+| Projetos | coluna **B**, ordem de prioridade HS |
 
 ### Colunas na planilha (referência)
 

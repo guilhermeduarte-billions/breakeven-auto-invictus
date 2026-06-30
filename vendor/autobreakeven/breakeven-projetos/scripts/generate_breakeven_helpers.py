@@ -59,7 +59,157 @@ PREM_FUNNEL_CONTROL_STAGES = (
     ("mql_sql", 23, 31, 23, "MQL → SQL"),
     ("sql_sale", 25, 32, 24, "SQLs → Vendas"),
 )
-PREM_MONTHLY_RATE_ROWS = (14, 15, 16, 17, 18)
+# Índices 0-based (xlsxwriter) das taxas na curva Premissas col G+ (= Excel 16–20).
+PREM_MONTHLY_RATE_ROWS = (15, 16, 17, 18, 19)
+# Excel row (1-based) — ticket na curva mensal (linha 15); taxas do funil começam em 16.
+PREM_TICKET_ROW = 15
+# Excel rows (1-based) — refs em fórmulas ='Premissas'!G{n} (não confundir com PREM_MONTHLY_RATE_ROWS).
+PREM_EXCEL_FUNNEL_RATES_IS = (16, 17, 18, 19, 20)
+PREM_EXCEL_FUNNEL_RATES_IS_LQ = (16, 17, 18, 19, 20, 21)
+PREM_EXCEL_LEAD_TO_SALE_IS = 21
+PREM_EXCEL_LEAD_TO_SALE_IS_LQ = 22
+PREM_EXCEL_FUNNEL_RATES_EC_LEGACY = (16, 17, 18)
+PREM_EXCEL_FUNNEL_RATES_EC_UNIFIED = (16, 17, 18, 19, 20, 21)
+PREM_EXCEL_SESSION_TO_SALE_EC = 22
+PREM_REVENUE_TARGET_ROW = 14
+# Excel row (1-based) — ticket M1 editável na tabela baseline (mesmo racional das taxas B28:B32).
+PREM_TICKET_BASELINE_ROW = 33
+# Layout Premissas: A–D painel esquerdo | E gap | F rótulos | G+ curva/valores
+PREM_GAP_COL = 4
+PREM_GAP_WIDTH = 5  # spacer visual entre painel A–D e bloco curva/premissas futuras
+PREM_LABEL_COL = 5
+PREM_LABEL_COL_WIDTH = 34  # rótulos longos ex.: "Mídia mensal (Flow competência)"
+PREM_VALUE_COL = 6
+PREM_VALUE_COL_WIDTH = 15
+# Crescimento linear mensal do ticket (mesmo `scenario_ticket` do builder IS — 0,5%/mês).
+TICKET_MONTHLY_GROWTH = 0.005
+
+
+def excel_col_name(col_zero: int) -> str:
+    """Índice 0-based → letra(s) Excel (A=0, F=5, G=6)."""
+    n = col_zero + 1
+    letters = ""
+    while n:
+        n, rem = divmod(n - 1, 26)
+        letters = chr(65 + rem) + letters
+    return letters
+
+
+def prem_label_col_name() -> str:
+    return excel_col_name(PREM_LABEL_COL)
+
+
+def prem_value_col_name() -> str:
+    return excel_col_name(PREM_VALUE_COL)
+
+
+def prem_future_cell(row: int) -> str:
+    """Premissas futuras (fee G4, mídia G5, margem G7…) — coluna de valores."""
+    return f"='Premissas'!${prem_value_col_name()}${row}"
+
+
+def prem_ticket_baseline_cell() -> str:
+    return f"B{PREM_TICKET_BASELINE_ROW}"
+
+
+def prem_ticket_baseline_ref() -> str:
+    """Referência cross-sheet ao ticket editável (Premissas B33)."""
+    return f"='Premissas'!{prem_ticket_baseline_cell()}"
+
+
+def breakeven_verdict_formula(
+    *,
+    sheet: str,
+    result_row: int,
+    current_col: str,
+    last_proj_col: str,
+    threshold: str = "-0.01",
+) -> str:
+    """Veredito dinâmico: histórico, atingido na projeção ou revisar."""
+    cur = f"'{sheet}'!{current_col}{result_row}"
+    last = f"'{sheet}'!{last_proj_col}{result_row}"
+    return (
+        f'=IF({cur}>={threshold},"JÁ BREAKEVADO",'
+        f'IF({last}>={threshold},"BREAKEVEN ATINGIDO","REVISAR CENÁRIO"))'
+    )
+
+
+def breakeven_horizon_formula(
+    *,
+    sheet: str,
+    result_row: int,
+    header_row: int,
+    current_col: str,
+    first_proj_col: str,
+    last_proj_col: str,
+    projection_months: int,
+    threshold: str = "-0.01",
+) -> str:
+    """Primeiro mês (cabeçalho da coluna) em que o acumulado zera o déficit."""
+    cur = f"'{sheet}'!{current_col}{result_row}"
+    rng_r = f"'{sheet}'!{first_proj_col}{result_row}:{last_proj_col}{result_row}"
+    rng_h = f"'{sheet}'!{first_proj_col}{header_row}:{last_proj_col}{header_row}"
+    return (
+        f'=IF({cur}>=-0.01,"—",'
+        f'IF(COUNTIF({rng_r},">={threshold}")=0,'
+        f'"Não breakeva em {projection_months} meses",'
+        f'CONCAT("Breakeven em ",INDEX({rng_h},MATCH(TRUE,{rng_r}>={threshold},0)))))'
+    )
+
+
+def scenario_breakeven_month_formula(
+    *,
+    sheet: str,
+    result_row: int,
+    header_row: int,
+    first_proj_col: str,
+    last_proj_col: str,
+    projection_months: int,
+) -> str:
+    """Rótulo do mês de breakeven na aba de cenário (ex.: Jul/26)."""
+    rng_r = f"'{sheet}'!{first_proj_col}{result_row}:{last_proj_col}{result_row}"
+    rng_h = f"'{sheet}'!{first_proj_col}{header_row}:{last_proj_col}{header_row}"
+    return (
+        f'=IF(COUNTIF({rng_r},">=0")=0,'
+        f'"Não breakeva em {projection_months} meses",'
+        f'INDEX({rng_h},MATCH(TRUE,{rng_r}>=0,0))'
+    )
+
+
+def prem_ticket_ceiling_cell() -> str:
+    """Teto editável na coluna C, linha do ticket (C33 — par de B33)."""
+    return prem_ceiling_cell(PREM_TICKET_BASELINE_ROW)
+
+
+def compound_premissas_ticket_formula(
+    *,
+    prev_col_name: str | None,
+    month_idx: int,
+    recurrence_months: int = 1,
+    monthly_growth: float = TICKET_MONTHLY_GROWTH,
+    use_ticket_ceiling: bool = False,
+) -> str:
+    """Ticket fixo = baseline B33 em todos os meses (sem crescimento percentual)."""
+    del prev_col_name, month_idx, recurrence_months, monthly_growth, use_ticket_ceiling
+    return f"={prem_ticket_baseline_cell()}"
+
+
+def build_projection_ticket_series(
+    *,
+    ticket_monthly: float,
+    projection_months: int,
+    recurrence_months: int = 1,
+    monthly_growth: float = TICKET_MONTHLY_GROWTH,
+    ticket_ceiling: float | None = None,
+) -> list[float]:
+    """Preview Python: ticket constante (= baseline B33)."""
+    del recurrence_months, monthly_growth, ticket_ceiling
+    base = round(float(ticket_monthly), 2)
+    return [base] * projection_months
+
+
+def premissas_ticket_cell(prem_col_name: str) -> str:
+    return f"='Premissas'!{prem_col_name}{PREM_TICKET_ROW}"
 
 INSIDE_SALES_INTEGRATED_SKIP_ROWS = frozenset({46, 47, 49, 50, 51, 52})
 INSIDE_SALES_INTEGRATED_SKIP_ROWS_LEAD_QUALI = frozenset({49, 50, 51, 52})
@@ -198,27 +348,117 @@ def breakeven_month_label(projections: list[dict], projection_months: int) -> st
 
 # ── Expressões de taxa (fórmulas de referência ao Premissas) ─────────────────
 
+def prem_revenue_target_formula(prem_col: str) -> str:
+    return f"='Premissas'!{prem_col}{PREM_REVENUE_TARGET_ROW}"
+
+
+def prem_monthly_breakeven_revenue_formula(prem_col: str, media_excel_row: int | None = None) -> str:
+    """Legado — preferir prem_faturamento_alvo_formula. Breakeven competência V4 = (fee+mídia)/margem."""
+    fee = f"${prem_value_col_name()}$4"
+    margin = f"${prem_value_col_name()}$7"
+    if media_excel_row:
+        media = f"{prem_col}{media_excel_row}"
+    else:
+        media = f"${prem_value_col_name()}$5"
+    return f"=({fee}+{media})/{margin}"
+
+
+def prem_funnel_rate_excel_rows(
+    *,
+    is_inside_sales: bool,
+    has_lead_quali: bool,
+    use_unified_breakeven: bool,
+    is_marketplace: bool,
+) -> tuple[int, ...]:
+    if is_inside_sales and has_lead_quali:
+        return PREM_EXCEL_FUNNEL_RATES_IS_LQ
+    if is_inside_sales:
+        return PREM_EXCEL_FUNNEL_RATES_IS
+    if use_unified_breakeven:
+        return PREM_EXCEL_FUNNEL_RATES_EC_UNIFIED
+    if is_marketplace:
+        return (16, 17, 18)
+    return PREM_EXCEL_FUNNEL_RATES_EC_LEGACY
+
+
+def prem_faturamento_alvo_formula(
+    prem_col: str,
+    *,
+    is_inside_sales: bool,
+    has_lead_quali: bool,
+    use_unified_breakeven: bool,
+    is_marketplace: bool,
+    analysis_media_from_gp: bool,
+    reference_cps_cell: str,
+    tm_recurrence_months: int = 1,
+) -> str:
+    """Faturamento alvo = ticket × vendas (funil forward). Receita do cliente — sem fee V4."""
+    ticket = f"{prem_col}{PREM_TICKET_ROW}"
+    media_row = prem_media_curve_excel_row(
+        analysis_media_from_gp=analysis_media_from_gp,
+        is_inside_sales=is_inside_sales,
+        has_lead_quali=has_lead_quali,
+        use_unified_breakeven=use_unified_breakeven,
+        is_marketplace=is_marketplace,
+    )
+    media = f"{prem_col}{media_row}" if media_row else f"${prem_value_col_name()}$5"
+    impressions = f"ROUND({media}/{reference_cps_cell},0)"
+    rate_rows = prem_funnel_rate_excel_rows(
+        is_inside_sales=is_inside_sales,
+        has_lead_quali=has_lead_quali,
+        use_unified_breakeven=use_unified_breakeven,
+        is_marketplace=is_marketplace,
+    )
+    rate_chain = "*".join(f"{prem_col}{row}" for row in rate_rows)
+    vendas = f"ROUND({impressions}*{rate_chain},0)"
+    if tm_recurrence_months > 1:
+        return f"={vendas}*{ticket}*{tm_recurrence_months}"
+    return f"={vendas}*{ticket}"
+
+
+def prem_media_curve_excel_row(
+    *,
+    analysis_media_from_gp: bool,
+    is_inside_sales: bool,
+    has_lead_quali: bool,
+    use_unified_breakeven: bool,
+    is_marketplace: bool,
+) -> int | None:
+    """Linha Excel (1-based) do investimento mídia na curva G+ — não confundir com taxas."""
+    del has_lead_quali  # layout IS com/sem LQ: mídia sempre abaixo de Leads→Vendas
+    if not analysis_media_from_gp:
+        return None
+    if is_inside_sales or use_unified_breakeven:
+        return 23
+    if is_marketplace:
+        return 22
+    return 20
+
+
+def scenario_revenue_gap_formula(col_name: str) -> str:
+    """Receita recalculada (37) menos faturamento alvo (6)."""
+    return f"={col_name}37-{col_name}6"
+
+
+def prem_rate_ref(prem_col: str, excel_row: int) -> str:
+    return f"'Premissas'!{prem_col}{excel_row}"
+
+
+def prem_rate_formula(prem_col: str, excel_row: int) -> str:
+    return f"={prem_rate_ref(prem_col, excel_row)}"
+
+
 def full_funnel_rate_expr(prem_col: str) -> str:
-    return f"'Premissas'!{prem_col}15*'Premissas'!{prem_col}16*'Premissas'!{prem_col}17"
+    return "*".join(prem_rate_ref(prem_col, row) for row in PREM_EXCEL_FUNNEL_RATES_EC_LEGACY)
 
 
 def inside_sales_lead_to_sale_expr(prem_col: str, has_lead_quali: bool) -> str:
-    if has_lead_quali:
-        return (
-            f"'Premissas'!{prem_col}17*'Premissas'!{prem_col}18*"
-            f"'Premissas'!{prem_col}19*'Premissas'!{prem_col}20"
-        )
-    return (
-        f"'Premissas'!{prem_col}17*'Premissas'!{prem_col}18*"
-        f"'Premissas'!{prem_col}19"
-    )
+    row = PREM_EXCEL_LEAD_TO_SALE_IS_LQ if has_lead_quali else PREM_EXCEL_LEAD_TO_SALE_IS
+    return prem_rate_ref(prem_col, row)
 
 
 def ecommerce_session_to_sale_expr(prem_col: str) -> str:
-    return (
-        f"'Premissas'!{prem_col}15*'Premissas'!{prem_col}16*'Premissas'!{prem_col}17*"
-        f"'Premissas'!{prem_col}18*'Premissas'!{prem_col}19*'Premissas'!{prem_col}20"
-    )
+    return "*".join(prem_rate_ref(prem_col, row) for row in PREM_EXCEL_FUNNEL_RATES_EC_UNIFIED)
 
 
 def unified_final_conversion_expr(
@@ -230,15 +470,8 @@ def unified_final_conversion_expr(
 
 
 def inside_sales_full_funnel_rate_expr(prem_col: str, has_lead_quali: bool) -> str:
-    if has_lead_quali:
-        return (
-            f"'Premissas'!{prem_col}15*'Premissas'!{prem_col}16*'Premissas'!{prem_col}17*"
-            f"'Premissas'!{prem_col}18*'Premissas'!{prem_col}19*'Premissas'!{prem_col}20"
-        )
-    return (
-        f"'Premissas'!{prem_col}15*'Premissas'!{prem_col}16*'Premissas'!{prem_col}17*"
-        f"'Premissas'!{prem_col}18*'Premissas'!{prem_col}19"
-    )
+    rows = PREM_EXCEL_FUNNEL_RATES_IS_LQ if has_lead_quali else PREM_EXCEL_FUNNEL_RATES_IS
+    return "*".join(prem_rate_ref(prem_col, row) for row in rows)
 
 
 # ── BEU helpers ───────────────────────────────────────────────────────────────
@@ -913,7 +1146,7 @@ def inside_sales_scenario_volume_formulas(
             35: f"={col_name}4/{col_name}26",
             36: f"={col_name}4/{col_name}32",
             37: f"={col_name}32*{col_name}7",
-            38: "=0",
+            38: scenario_revenue_gap_formula(col_name),
         }
     return {
         32: f"={col_name}6/{col_name}7",
@@ -927,7 +1160,7 @@ def inside_sales_scenario_volume_formulas(
         35: f"={col_name}4/{col_name}24",
         36: f"={col_name}4/{col_name}32",
         37: f"={col_name}32*{col_name}7",
-        38: "=0",
+        38: scenario_revenue_gap_formula(col_name),
     }
 
 
@@ -974,7 +1207,7 @@ def inside_sales_forward_volume_formulas(
             35: f"={col_name}4/{col_name}26",
             36: f"={col_name}4/{col_name}32",
             37: revenue_formula,
-            38: "=0",
+            38: scenario_revenue_gap_formula(col_name),
         }
     return {
         16: impressions_formula,
@@ -988,5 +1221,5 @@ def inside_sales_forward_volume_formulas(
         35: f"={col_name}4/{col_name}24",
         36: f"={col_name}4/{col_name}32",
         37: revenue_formula,
-        38: "=0",
+        38: scenario_revenue_gap_formula(col_name),
     }

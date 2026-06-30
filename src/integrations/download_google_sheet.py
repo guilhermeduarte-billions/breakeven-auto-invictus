@@ -8,13 +8,11 @@ import re
 import urllib.request
 from pathlib import Path
 
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-PROJECT = Path(__file__).resolve().parents[2]
-CRED_PATH = PROJECT.parent / "assessor-pessoal" / "mcp" / "credentials" / "google_sheets_token.json"
+from google_credentials import load_credentials
+
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -24,21 +22,6 @@ def extract_file_id(link: str) -> str:
         if match:
             return match.group(1)
     raise ValueError(f"Link sem fileId reconhecido: {link}")
-
-
-def load_credentials() -> Credentials:
-    info = json.loads(CRED_PATH.read_text(encoding="utf-8"))
-    creds = Credentials(
-        token=info.get("token"),
-        refresh_token=info.get("refresh_token"),
-        token_uri=info.get("token_uri", "https://oauth2.googleapis.com/token"),
-        client_id=info.get("client_id"),
-        client_secret=info.get("client_secret"),
-        scopes=list(info.get("scopes") or []),
-    )
-    if creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-    return creds
 
 
 def public_export(file_id: str) -> bytes:

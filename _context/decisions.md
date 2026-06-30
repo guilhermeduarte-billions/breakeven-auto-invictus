@@ -1,5 +1,19 @@
 # Decisions — Breakeven Auto
 
+## 2026-06-30 — Engenharia Reversa + Faturamento alvo Premissas (DPV piloto)
+
+### Engenharia Reversa (`engenharia_reversa_sheet.py`)
+
+- Aba IS: funil reverso com **volumes BE**, **taxas necessárias** (To be ≤100% ou «Inviável (>100%)»), **meta viável** (benchmark), orçamento finito (mídia÷CPS).
+- Layout visível A–F contíguo; motor mensal oculto linha 48+; ROI decimal (não %).
+- Benchmarks: `assets/segment_funnel_benchmarks.yaml`.
+
+### Premissas linha 14 — faturamento alvo ≠ breakeven V4
+
+- **Problema:** linha 14 usava `(fee+mídia)/margem` (meta V4) e referenciava linha 21 (taxa Leads→Vendas) como “mídia”.
+- **Regra:** linha **14** = receita do **cliente** (`ticket × vendas`, funil forward); linha **9** = breakeven **V4**.
+- **Código:** `prem_faturamento_alvo_formula()`, `prem_media_curve_excel_row()` (mídia IS = Excel **23**).
+
 ## 2026-06-22 — Projeção M1 IS: medianas de volume + taxas (não Flow÷CPI)
 
 - **Problema (Green Way):** Jul/26 abria com **~7 vendas** na projeção Realista — acima do melhor mês histórico (5 vendas Mar/26). Causa: funil forward partia de `mídia Flow ÷ CPI mediano` (93.986 imp) × taxas medianas.
